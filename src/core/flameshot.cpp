@@ -192,9 +192,10 @@ void Flameshot::screen(CaptureRequest req, const int screenNumber)
 
     if (screenNumber < 0) {
         ScreenGrabber grabber;
-        p = grabber.grabEntireDesktop(ok);
+        CaptureResult result = grabber.grabEntireDesktop(ok);
+        p = result.pixmap;
         if (ok) {
-            QScreen* selectedScreen = grabber.getSelectedScreen();
+            QScreen* selectedScreen = result.geometry.screen;
             if (selectedScreen) {
                 geometry = ScreenGrabber().screenGeometry(selectedScreen);
             } else {

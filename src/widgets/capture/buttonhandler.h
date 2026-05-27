@@ -4,6 +4,7 @@
 #pragma once
 
 #include "capturetoolbutton.h"
+#include "utils/capturegeometry.h"
 #include <QObject>
 #include <QRegion>
 #include <QVector>
@@ -30,6 +31,7 @@ public:
     bool contains(const QPoint& p) const;
     void updateScreenRegions(const QVector<QRect>& rects);
     void updateScreenRegions(const QRect& rect);
+    void setCaptureGeometry(const CaptureGeometry& geo);
 
 public slots:
     void updatePosition(const QRect& selection);
@@ -47,10 +49,12 @@ private:
     int calculateShift(int elements, bool reverse) const;
 
     QRect intersectWithAreas(const QRect& rect);
+    QRect clampSelectionToGeometry(const QRect& selection) const;
 
     QVector<CaptureToolButton*> m_vectorButtons;
 
     QVector<QRect> m_screenRegions;
+    CaptureGeometry m_captureGeometry;
 
     QRect m_selection;
 
@@ -67,7 +71,6 @@ private:
     bool m_horizontalyBlocked;
     bool m_allSidesBlocked;
 
-    // aux methods
     void init();
     void resetRegionTrack();
     void updateBlockedSides();
