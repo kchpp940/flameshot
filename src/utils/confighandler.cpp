@@ -466,7 +466,7 @@ bool ConfigHandler::setShortcut(const QString& actionName,
                 goto done;
             }
         }
-        setValue(actionName, KeySequence().value(shortcut));
+        m_settings.setValue(actionName, KeySequence().value(shortcut));
     }
 done:
     m_settings.endGroup();
@@ -501,7 +501,6 @@ void ConfigHandler::setValue(const QString& key, const QVariant& value)
         m_skipNextErrorCheck = true;
         auto val = valueHandler(key)->representation(value);
         m_settings.setValue(key, val);
-        m_settings.sync();
     }
 }
 

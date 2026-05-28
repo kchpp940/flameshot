@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "tools/imgupload/uploadresult.h"
+
 #include <QUrl>
 #include <QWidget>
 
@@ -36,11 +38,15 @@ public:
     virtual void upload() = 0;
 
 signals:
-    void uploadOk(const QUrl& url);
-    void deleteOk();
+    void uploadDone(const UploadResult& result);
+    void retryRequested();
+    void uploadAbandoned();
 
 public slots:
-    void showPostUploadDialog();
+    void showUploadResult(const UploadResult& result);
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
 
 private slots:
     void startDrag();
@@ -49,21 +55,24 @@ private slots:
     void copyImage();
     void deleteCurrentImage();
     void saveScreenshotToFilesystem();
+    void onRetryClicked();
 
 private:
+    void resetToUploadingState();
+
     QPixmap m_pixmap;
+    bool m_showingFailedDialog;
 
     QVBoxLayout* m_vLayout;
     QHBoxLayout* m_hLayout;
-    // loading
     QLabel* m_infoLabel;
     LoadSpinner* m_spinner;
-    // uploaded
     QPushButton* m_openUrlButton;
     QPushButton* m_openDeleteUrlButton;
     QPushButton* m_copyUrlButton;
     QPushButton* m_toClipboardButton;
     QPushButton* m_saveToFilesystemButton;
+    QPushButton* m_retryButton;
     QUrl m_imageURL;
     NotificationWidget* m_notification;
 

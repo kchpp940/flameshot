@@ -1,62 +1,100 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: Yurii Puchkov & Contributors
-//
 
 #include "imguploadermanager.h"
-// TODO - remove this hard-code and create plugin manager in the future, you may
-// include other storage headers here
+#include "tools/imgupload/storages/imguploaderbase.h"
 #include "tools/imgupload/storages/imgur/imguruploader.h"
+#include "tools/imgupload/uploadresult.h"
 
 #include <QPixmap>
 #include <QWidget>
 
 ImgUploaderManager::ImgUploaderManager(QObject* parent)
   : QObject(parent)
-  , m_imgUploaderBase(nullptr)
+  , m_uploader(nullptr)
+  , m_sessionActive(false)
 {
-    // TODO - implement ImgUploader for other Storages and selection among them
+    qRegisterMetaType<UploadResult>("UploadResult");
     m_imgUploaderPlugin = IMG_UPLOADER_STORAGE_DEFAULT;
     init();
 }
 
 void ImgUploaderManager::init()
 {
-    // TODO - implement ImgUploader for other Storages and selection among them,
-    // example:
-    // if (uploaderPlugin().compare("s3") == 0) {
-    //    m_qstrUrl = ImgS3Settings().value("S3", "S3_URL").toString();
-    //} else {
-    //    m_qstrUrl = "https://imgur.com/";
-    //    m_imgUploaderPlugin = "imgur";
-    //}
     m_urlString = "https://imgur.com/";
     m_imgUploaderPlugin = "imgur";
 }
 
-ImgUploaderBase* ImgUploaderManager::uploader(const QPixmap& capture,
-                                              QWidget* parent)
+void ImgUploaderManager::wireUploader(ImgUploaderBase* uploader)
 {
-    // TODO - implement ImgUploader for other Storages and selection among them,
-    // example:
-    // if (uploaderPlugin().compare("s3") == 0) {
-    //    m_imgUploaderBase =
-    //      (ImgUploaderBase*)(new ImgS3Uploader(capture, parent));
-    //} else {
-    //    m_imgUploaderBase =
-    //      (ImgUploaderBase*)(new ImgurUploader(capture, parent));
-    //}
-    m_imgUploaderBase = (ImgUploaderBase*)(new ImgurUploader(capture, parent));
-    if (m_imgUploaderBase && !capture.isNull()) {
-        m_imgUploaderBase->upload();
+    connect(uploader,
+            &ImgUploaderBase::uploadDone,
+            this,
+            [this](const UploadResult& result) {
+                emit uploadResultUpdated(result);
+                if (result.status == UploadResult::Success) {
+                    finishSession(result);
+                }
+            });
+
+    connect(uploader,
+            &ImgUploaderBase::retryRequested,
+            this,
+            [uploader]() {
+                uploader->upload();
+            });
+
+    connect(uploader,
+            &ImgUploaderBase::uploadAbandoned,
+            this,
+            [this]() {
+                UploadResult result;
+                result.status = UploadResult::Canceled;
+                result.pixmap = m_capture;
+                finishSession(result);
+            });
+
+    connect(uploader, &QObject::destroyed, this, [this]() {
+        if (m_sessionActive) {
+            UploadResult result;
+            result.status = UploadResult::Canceled;
+            result.pixmap = m_capture;
+            finishSession(result);
+        }
+        m_uploader = nullptr;
+    });
+}
+
+void ImgUploaderManager::finishSession(const UploadResult& result)
+{
+    if (!m_sessionActive) {
+        return;
     }
-    return m_imgUploaderBase;
+    m_sessionActive = false;
+    emit uploadSessionFinished(result);
+}
+
+ImgUploaderBase* ImgUploaderManager::startUpload(const QPixmap& capture,
+                                                  QWidget* parent)
+{
+    m_capture = capture;
+    m_sessionActive = true;
+    m_uploader = new ImgurUploader(capture, parent);
+    wireUploader(m_uploader);
+
+    if (!capture.isNull()) {
+        m_uploader->upload();
+    }
+    return m_uploader;
 }
 
 ImgUploaderBase* ImgUploaderManager::uploader(const QString& imgUploaderPlugin)
 {
     m_imgUploaderPlugin = imgUploaderPlugin;
     init();
-    return uploader(QPixmap());
+    m_sessionActive = false;
+    m_uploader = new ImgurUploader(QPixmap(), nullptr);
+    return m_uploader;
 }
 
 const QString& ImgUploaderManager::uploaderPlugin()

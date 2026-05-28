@@ -54,10 +54,17 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 #include "widgets/infowindow.h"
 
 #ifdef ENABLE_IMGUR
+#include "core/flameshotdaemon.h"
 #include "tools/imgupload/imguploadermanager.h"
 #include "tools/imgupload/storages/imguploaderbase.h"
+#include "tools/imgupload/uploadresult.h"
+#include "utils/confighandler.h"
+#include "utils/history.h"
+#include "utils/systemnotification.h"
 #include "widgets/imguploaddialog.h"
-#include "widgets/uploadhistory.h"
+
+#include <QClipboard>
+#include <QGuiApplication>
 #endif
 
 #include <QApplication>
@@ -96,13 +103,20 @@ Flameshot::Flameshot()
 #endif
 #if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
     // Set global shortcuts for MacOS or Windows
-    updateGlobalShortcuts();
-
-    // Listen for config changes to update shortcuts dynamically
-    connect(ConfigHandler::getInstance(),
-            &ConfigHandler::fileChanged,
-            this,
-            &Flameshot::updateGlobalShortcuts);
+    m_HotkeyScreenshotCapture = new QHotkey(
+      QKeySequence(ConfigHandler().shortcut("TAKE_SCREENSHOT")), true, this);
+    QObject::connect(m_HotkeyScreenshotCapture,
+                     &QHotkey::activated,
+                     qApp,
+                     [this]() { gui(); });
+#endif
+#if (defined(Q_OS_MACOS) && ENABLE_IMGUR)
+    m_HotkeyScreenshotHistory = new QHotkey(
+      QKeySequence(ConfigHandler().shortcut("SCREENSHOT_HISTORY")), true, this);
+    QObject::connect(m_HotkeyScreenshotHistory,
+                     &QHotkey::activated,
+                     qApp,
+                     [this]() { history(); });
 #endif
 }
 
@@ -118,55 +132,59 @@ CaptureWidget* Flameshot::gui(const CaptureRequest& req)
         return nullptr;
     }
 
-    // Capture session guard: activate existing window instead of forcing deletion
+#if defined(Q_OS_MACOS)
+    // This is required on MacOS because of Mission Control. If you'll switch to
+    // another Desktop you cannot take a new screenshot from the tray, you have
+    // to switch back to the Flameshot Desktop manually. It is not obvious and a
+    // large number of users are confused and report a bug.
     if (m_captureWindow != nullptr) {
+        m_captureWindow->close();
+        delete m_captureWindow;
+        m_captureWindow = nullptr;
+    }
+#endif
+
+    if (nullptr == m_captureWindow) {
+        // TODO is this unnecessary now?
+        int timeout = 5000; // 5 seconds
+        const int delay = 100;
+        QWidget* modalWidget = nullptr;
+        for (; timeout >= 0; timeout -= delay) {
+            modalWidget = qApp->activeModalWidget();
+            if (nullptr == modalWidget) {
+                break;
+            }
+            modalWidget->close();
+            modalWidget->deleteLater();
+            QThread::msleep(delay);
+        }
+        if (0 == timeout) {
+            QMessageBox::warning(
+              nullptr, tr("Error"), tr("Unable to close active modal widgets"));
+            return nullptr;
+        }
+
+        m_captureWindow = new CaptureWidget(req);
+
+#ifdef Q_OS_WIN
+        m_captureWindow->show();
+#elif defined(Q_OS_MACOS)
+        if (ConfigHandler().useNativeFullscreen()) {
+            m_captureWindow->showFullScreen();
+        } else {
+            m_captureWindow->show();
+        }
         m_captureWindow->activateWindow();
         m_captureWindow->raise();
+#else
+        m_captureWindow->showFullScreen();
+//        m_captureWindow->show(); // For CaptureWidget Debugging under Linux
+#endif
+        return m_captureWindow;
+    } else {
         emit captureFailed();
         return nullptr;
     }
-
-    // TODO is this unnecessary now?
-    int timeout = 5000; // 5 seconds
-    const int delay = 100;
-    QWidget* modalWidget = nullptr;
-    for (; timeout >= 0; timeout -= delay) {
-        modalWidget = qApp->activeModalWidget();
-        if (nullptr == modalWidget) {
-            break;
-        }
-        modalWidget->close();
-        modalWidget->deleteLater();
-        QThread::msleep(delay);
-    }
-    if (0 == timeout) {
-        QMessageBox::warning(
-          nullptr, tr("Error"), tr("Unable to close active modal widgets"));
-        return nullptr;
-    }
-
-    m_captureWindow = new CaptureWidget(req);
-
-    // Reset pointer when widget is destroyed
-    connect(m_captureWindow, &QObject::destroyed, this, [this]() {
-        m_captureWindow = nullptr;
-    });
-
-#ifdef Q_OS_WIN
-    m_captureWindow->show();
-#elif defined(Q_OS_MACOS)
-    if (ConfigHandler().useNativeFullscreen()) {
-        m_captureWindow->showFullScreen();
-    } else {
-        m_captureWindow->show();
-    }
-    m_captureWindow->activateWindow();
-    m_captureWindow->raise();
-#else
-    m_captureWindow->showFullScreen();
-//        m_captureWindow->show(); // For CaptureWidget Debugging under Linux
-#endif
-    return m_captureWindow;
 }
 
 void Flameshot::screen(CaptureRequest req, const int screenNumber)
@@ -484,25 +502,105 @@ void Flameshot::exportCapture(const QPixmap& capture,
         if (!ConfigHandler().uploadWithoutConfirmation()) {
             auto* dialog = new ImgUploadDialog();
             if (dialog->exec() == QDialog::Rejected) {
+                emit captureTaken(capture);
                 return;
             }
         }
 
-        ImgUploaderBase* widget = ImgUploaderManager().uploader(capture);
+        auto* manager = new ImgUploaderManager();
+        auto* widget = manager->startUpload(capture);
         widget->show();
         widget->activateWindow();
-        // NOTE: lambda can't capture 'this' because it might be destroyed later
-        CR::ExportTask tasks = tasks;
-        QObject::connect(
-          widget, &ImgUploaderBase::uploadOk, [=, this](const QUrl& url) {
-              if (ConfigHandler().copyURLAfterUpload()) {
-                  if (!(tasks & CR::COPY)) {
-                      FlameshotDaemon::copyToClipboard(
-                        url.toString(), tr("URL copied to clipboard."));
-                  }
-                  widget->showPostUploadDialog();
-              }
-          });
+
+        // Handler 1: UI 显示
+        QObject::connect(manager,
+                         &ImgUploaderManager::uploadResultUpdated,
+                         this,
+                         [=](const UploadResult& result) {
+                             if (result.status != UploadResult::Canceled) {
+                                 widget->showUploadResult(result);
+                             }
+                         });
+
+        // Handler 2: 剪贴板
+        QObject::connect(manager,
+                         &ImgUploaderManager::uploadResultUpdated,
+                         this,
+                         [=](const UploadResult& result) {
+                             if (result.status == UploadResult::Success) {
+                                 if (ConfigHandler().copyURLAfterUpload() &&
+                                     !(tasks & CR::COPY)) {
+                                     FlameshotDaemon::copyToClipboard(
+                                       result.url.toString(),
+                                       tr("URL copied to clipboard."));
+                                 }
+                             } else if (result.status == UploadResult::Failed ||
+                                        result.status == UploadResult::Canceled) {
+                                 QClipboard* clipboard =
+                                   QGuiApplication::clipboard();
+                                 if (clipboard && !result.url.isEmpty()) {
+                                     if (clipboard->text() ==
+                                         result.url.toString()) {
+                                         clipboard->clear();
+                                     }
+                                 }
+                             }
+                         });
+
+        // Handler 3: 系统通知
+        QObject::connect(manager,
+                         &ImgUploaderManager::uploadResultUpdated,
+                         this,
+                         [=](const UploadResult& result) {
+                             SystemNotification notification;
+                             switch (result.status) {
+                                 case UploadResult::Success:
+                                     notification.sendMessage(
+                                       tr("Screenshot uploaded successfully"),
+                                       tr("Flameshot Upload Success"),
+                                       QString());
+                                     break;
+                                 case UploadResult::Failed:
+                                     notification.sendMessage(
+                                       tr("Upload failed: %1")
+                                         .arg(result.errorMessage),
+                                       tr("Flameshot Upload Failed"),
+                                       QString());
+                                     break;
+                                 case UploadResult::Canceled:
+                                     notification.sendMessage(
+                                       tr("Upload canceled by user"),
+                                       tr("Flameshot Upload Canceled"),
+                                       QString());
+                                     break;
+                                 default:
+                                     break;
+                             }
+                         });
+
+        // Handler 4: 历史记录（只在最终成功时写入）
+        QObject::connect(manager,
+                         &ImgUploaderManager::uploadSessionFinished,
+                         this,
+                         [=](const UploadResult& result) {
+                             if (result.status == UploadResult::Success) {
+                                 History history;
+                                 QString packedName = history.packFileName(
+                                   result.storageType,
+                                   result.deleteToken,
+                                   result.fileName);
+                                 history.save(result.pixmap, packedName);
+                             }
+                         });
+
+        // Handler 5: 最终收尾
+        QObject::connect(manager,
+                         &ImgUploaderManager::uploadSessionFinished,
+                         this,
+                         [=](const UploadResult&) {
+                             emit captureTaken(capture);
+                             manager->deleteLater();
+                         });
     }
 #endif
 
@@ -519,36 +617,6 @@ bool Flameshot::haveExternalWidget()
 {
     return m_haveExternalWidget;
 }
-
-#if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
-void Flameshot::updateGlobalShortcuts()
-{
-    QKeySequence captureShortcut(ConfigHandler().shortcut("TAKE_SCREENSHOT"));
-
-    if (m_HotkeyScreenshotCapture) {
-        m_HotkeyScreenshotCapture->setShortcut(captureShortcut, !captureShortcut.isEmpty());
-    } else if (!captureShortcut.isEmpty()) {
-        m_HotkeyScreenshotCapture = new QHotkey(captureShortcut, true, this);
-        QObject::connect(m_HotkeyScreenshotCapture,
-                         &QHotkey::activated,
-                         qApp,
-                         [this]() { gui(); });
-    }
-
-#if (defined(Q_OS_MACOS) && ENABLE_IMGUR)
-    QKeySequence historyShortcut(ConfigHandler().shortcut("SCREENSHOT_HISTORY"));
-    if (m_HotkeyScreenshotHistory) {
-        m_HotkeyScreenshotHistory->setShortcut(historyShortcut, !historyShortcut.isEmpty());
-    } else if (!historyShortcut.isEmpty()) {
-        m_HotkeyScreenshotHistory = new QHotkey(historyShortcut, true, this);
-        QObject::connect(m_HotkeyScreenshotHistory,
-                         &QHotkey::activated,
-                         qApp,
-                         [this]() { history(); });
-    }
-#endif
-}
-#endif
 
 // STATIC ATTRIBUTES
 Flameshot::Origin Flameshot::m_origin = Flameshot::DAEMON;

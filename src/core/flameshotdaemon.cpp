@@ -39,9 +39,6 @@
 #include "core/globalshortcutfilter.h"
 #endif
 
-#include <QMutex>
-#include <QMutexLocker>
-
 /**
  * @brief A way of accessing the flameshot daemon both from the daemon itself,
  * and from subcommands.
@@ -66,16 +63,11 @@
  * @note The daemon will be automatically launched where necessary, via D-Bus.
  * This applies only to Linux.
  */
-static QMutex g_daemonMutex;
-
 FlameshotDaemon::FlameshotDaemon()
   : m_persist(false)
   , m_hostingClipboard(false)
   , m_clipboardSignalBlocked(false)
   , m_trayIcon(nullptr)
-#if defined(Q_OS_WIN)
-  , m_globalShortcutFilter(nullptr)
-#endif
 #if !defined(DISABLE_UPDATE_CHECKER)
   , m_appLatestVersion(QStringLiteral(APP_VERSION).replace("v", ""))
   , m_showManualCheckAppUpdateStatus(false)
@@ -96,7 +88,11 @@ FlameshotDaemon::FlameshotDaemon()
     connect(ConfigHandler::getInstance(),
             &ConfigHandler::fileChanged,
             this,
-            &FlameshotDaemon::handleConfigChanged);
+            [this]() {
+                ConfigHandler config;
+                enableTrayIcon(!config.disabledTrayIcon());
+                m_persist = !config.autoCloseIdleDaemon();
+            });
 
 #if !defined(DISABLE_UPDATE_CHECKER)
     if (ConfigHandler().checkForUpdates()) {
@@ -105,72 +101,13 @@ FlameshotDaemon::FlameshotDaemon()
 #endif
 }
 
-FlameshotDaemon::~FlameshotDaemon()
-{
-    if (m_trayIcon) {
-        m_trayIcon->hide();
-        delete m_trayIcon;
-        m_trayIcon = nullptr;
-    }
-
-#if defined(Q_OS_WIN)
-    if (m_globalShortcutFilter) {
-        qApp->removeNativeEventFilter(m_globalShortcutFilter);
-        delete m_globalShortcutFilter;
-        m_globalShortcutFilter = nullptr;
-    }
-#endif
-
-    for (auto* widget : m_widgets) {
-        if (widget) {
-            widget->close();
-            widget->deleteLater();
-        }
-    }
-    m_widgets.clear();
-
-    QMutexLocker locker(&g_daemonMutex);
-    m_instance = nullptr;
-    m_instanceCreated = false;
-}
-
 void FlameshotDaemon::start()
 {
-    QMutexLocker locker(&g_daemonMutex);
-    if (m_instanceCreated) {
-        return;
-    }
-    m_instance = new FlameshotDaemon();
-    m_instanceCreated = true;
-    locker.unlock();
-
-    // Tray icon needs FlameshotDaemon::instance() to be non-null
-    m_instance->initTrayIcon();
-    qApp->setQuitOnLastWindowClosed(false);
-
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, m_instance, []() {
-        if (m_instance) {
-            delete m_instance;
-            m_instance = nullptr;
-        }
-    });
-}
-
-void FlameshotDaemon::handleConfigChanged()
-{
-    ConfigHandler config;
-
-    bool trayDisabled = config.disabledTrayIcon();
-    if (trayDisabled) {
-        destroyTrayIcon();
-    } else {
-        createTrayIcon();
-    }
-
-    m_persist = !config.autoCloseIdleDaemon();
-
-    if (!m_persist) {
-        quitIfIdle();
+    if (!m_instance) {
+        m_instance = new FlameshotDaemon();
+        // Tray icon needs FlameshotDaemon::instance() to be non-null
+        m_instance->initTrayIcon();
+        qApp->setQuitOnLastWindowClosed(false);
     }
 }
 
@@ -325,19 +262,22 @@ void FlameshotDaemon::checkForUpdates()
  * @brief Return the daemon instance.
  *
  * If this instance of flameshot is the daemon, a singleton instance of
- * `FlameshotDaemon` is returned. If this instance of flameshot is not the daemon,
+ * `FlameshotDaemon` is returned. As a side effect`start` will called if it
+ * wasn't called earlier. If this instance of flameshot is not the daemon,
  * `nullptr` is returned.
  *
  * This strategy is used because the daemon needs to receive signals from D-Bus,
  * for which an instance of a `QObject` is required. The singleton serves as
  * that object.
- *
- * @note On MacOS, the daemon must be explicitly started via start().
- *       We no longer auto-start here to prevent unintended daemon creation
- *       from CLI commands.
  */
 FlameshotDaemon* FlameshotDaemon::instance()
 {
+    // Because we don't use DBus on MacOS, each instance of flameshot is its own
+    // mini-daemon, responsible for hosting its own persistent widgets (e.g.
+    // pins).
+#if defined(Q_OS_MACOS)
+    start();
+#endif
     return m_instance;
 }
 
@@ -427,29 +367,25 @@ void FlameshotDaemon::attachTextToClipboard(const QString& text,
 void FlameshotDaemon::initTrayIcon()
 {
     if (!ConfigHandler().disabledTrayIcon()) {
-        createTrayIcon();
+        enableTrayIcon(true);
     }
 #if defined(Q_OS_WIN)
-    if (!m_globalShortcutFilter) {
-        m_globalShortcutFilter = new GlobalShortcutFilter(this);
-        qApp->installNativeEventFilter(m_globalShortcutFilter);
-    }
+    GlobalShortcutFilter* nativeFilter = new GlobalShortcutFilter(this);
+    qApp->installNativeEventFilter(nativeFilter);
 #endif
 }
 
-void FlameshotDaemon::createTrayIcon()
+void FlameshotDaemon::enableTrayIcon(bool enable)
 {
-    if (m_trayIcon == nullptr) {
-        m_trayIcon = new TrayIcon();
-    }
-}
-
-void FlameshotDaemon::destroyTrayIcon()
-{
-    if (m_trayIcon) {
+    if (enable) {
+        if (m_trayIcon == nullptr) {
+            m_trayIcon = new TrayIcon();
+        } else {
+            m_trayIcon->show();
+            return;
+        }
+    } else if (m_trayIcon) {
         m_trayIcon->hide();
-        delete m_trayIcon;
-        m_trayIcon = nullptr;
     }
 }
 
@@ -579,4 +515,3 @@ void FlameshotDaemon::messageReceivedFromSecondaryInstance(
 
 // STATIC ATTRIBUTES
 FlameshotDaemon* FlameshotDaemon::m_instance = nullptr;
-bool FlameshotDaemon::m_instanceCreated = false;
