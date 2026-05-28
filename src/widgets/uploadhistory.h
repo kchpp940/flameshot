@@ -19,7 +19,6 @@ public:
     ~UploadHistory();
 
     void loadHistory();
-    void clearHistory();
 
 public slots:
 

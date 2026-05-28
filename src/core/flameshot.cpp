@@ -54,17 +54,10 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 #include "widgets/infowindow.h"
 
 #ifdef ENABLE_IMGUR
-#include "core/flameshotdaemon.h"
 #include "tools/imgupload/imguploadermanager.h"
 #include "tools/imgupload/storages/imguploaderbase.h"
-#include "tools/imgupload/uploadresult.h"
-#include "utils/confighandler.h"
-#include "utils/history.h"
-#include "utils/systemnotification.h"
 #include "widgets/imguploaddialog.h"
-
-#include <QClipboard>
-#include <QGuiApplication>
+#include "widgets/uploadhistory.h"
 #endif
 
 #include <QApplication>
@@ -502,105 +495,25 @@ void Flameshot::exportCapture(const QPixmap& capture,
         if (!ConfigHandler().uploadWithoutConfirmation()) {
             auto* dialog = new ImgUploadDialog();
             if (dialog->exec() == QDialog::Rejected) {
-                emit captureTaken(capture);
                 return;
             }
         }
 
-        auto* manager = new ImgUploaderManager();
-        auto* widget = manager->startUpload(capture);
+        ImgUploaderBase* widget = ImgUploaderManager().uploader(capture);
         widget->show();
         widget->activateWindow();
-
-        // Handler 1: UI 显示
-        QObject::connect(manager,
-                         &ImgUploaderManager::uploadResultUpdated,
-                         this,
-                         [=](const UploadResult& result) {
-                             if (result.status != UploadResult::Canceled) {
-                                 widget->showUploadResult(result);
-                             }
-                         });
-
-        // Handler 2: 剪贴板
-        QObject::connect(manager,
-                         &ImgUploaderManager::uploadResultUpdated,
-                         this,
-                         [=](const UploadResult& result) {
-                             if (result.status == UploadResult::Success) {
-                                 if (ConfigHandler().copyURLAfterUpload() &&
-                                     !(tasks & CR::COPY)) {
-                                     FlameshotDaemon::copyToClipboard(
-                                       result.url.toString(),
-                                       tr("URL copied to clipboard."));
-                                 }
-                             } else if (result.status == UploadResult::Failed ||
-                                        result.status == UploadResult::Canceled) {
-                                 QClipboard* clipboard =
-                                   QGuiApplication::clipboard();
-                                 if (clipboard && !result.url.isEmpty()) {
-                                     if (clipboard->text() ==
-                                         result.url.toString()) {
-                                         clipboard->clear();
-                                     }
-                                 }
-                             }
-                         });
-
-        // Handler 3: 系统通知
-        QObject::connect(manager,
-                         &ImgUploaderManager::uploadResultUpdated,
-                         this,
-                         [=](const UploadResult& result) {
-                             SystemNotification notification;
-                             switch (result.status) {
-                                 case UploadResult::Success:
-                                     notification.sendMessage(
-                                       tr("Screenshot uploaded successfully"),
-                                       tr("Flameshot Upload Success"),
-                                       QString());
-                                     break;
-                                 case UploadResult::Failed:
-                                     notification.sendMessage(
-                                       tr("Upload failed: %1")
-                                         .arg(result.errorMessage),
-                                       tr("Flameshot Upload Failed"),
-                                       QString());
-                                     break;
-                                 case UploadResult::Canceled:
-                                     notification.sendMessage(
-                                       tr("Upload canceled by user"),
-                                       tr("Flameshot Upload Canceled"),
-                                       QString());
-                                     break;
-                                 default:
-                                     break;
-                             }
-                         });
-
-        // Handler 4: 历史记录（只在最终成功时写入）
-        QObject::connect(manager,
-                         &ImgUploaderManager::uploadSessionFinished,
-                         this,
-                         [=](const UploadResult& result) {
-                             if (result.status == UploadResult::Success) {
-                                 History history;
-                                 QString packedName = history.packFileName(
-                                   result.storageType,
-                                   result.deleteToken,
-                                   result.fileName);
-                                 history.save(result.pixmap, packedName);
-                             }
-                         });
-
-        // Handler 5: 最终收尾
-        QObject::connect(manager,
-                         &ImgUploaderManager::uploadSessionFinished,
-                         this,
-                         [=](const UploadResult&) {
-                             emit captureTaken(capture);
-                             manager->deleteLater();
-                         });
+        // NOTE: lambda can't capture 'this' because it might be destroyed later
+        CR::ExportTask tasks = tasks;
+        QObject::connect(
+          widget, &ImgUploaderBase::uploadOk, [=, this](const QUrl& url) {
+              if (ConfigHandler().copyURLAfterUpload()) {
+                  if (!(tasks & CR::COPY)) {
+                      FlameshotDaemon::copyToClipboard(
+                        url.toString(), tr("URL copied to clipboard."));
+                  }
+                  widget->showPostUploadDialog();
+              }
+          });
     }
 #endif
 

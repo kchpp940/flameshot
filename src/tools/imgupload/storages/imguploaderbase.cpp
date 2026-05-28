@@ -10,9 +10,9 @@
 #include "widgets/imagelabel.h"
 #include "widgets/loadspinner.h"
 #include "widgets/notificationwidget.h"
-#include "widgets/uploadhistory.h"
 
 #include <QApplication>
+// FIXME #include <QBuffer>
 #include <QClipboard>
 #include <QCursor>
 #include <QDesktopServices>
@@ -34,18 +34,6 @@
 ImgUploaderBase::ImgUploaderBase(const QPixmap& capture, QWidget* parent)
   : QWidget(parent)
   , m_pixmap(capture)
-  , m_showingFailedDialog(false)
-  , m_vLayout(nullptr)
-  , m_hLayout(nullptr)
-  , m_infoLabel(nullptr)
-  , m_spinner(nullptr)
-  , m_openUrlButton(nullptr)
-  , m_openDeleteUrlButton(nullptr)
-  , m_copyUrlButton(nullptr)
-  , m_toClipboardButton(nullptr)
-  , m_saveToFilesystemButton(nullptr)
-  , m_retryButton(nullptr)
-  , m_notification(nullptr)
 {
     setWindowTitle(tr("Upload image"));
     setWindowIcon(QIcon(GlobalValues::iconPath()));
@@ -103,9 +91,7 @@ NotificationWidget* ImgUploaderBase::notification()
 
 void ImgUploaderBase::setInfoLabelText(const QString& text)
 {
-    if (m_infoLabel) {
-        m_infoLabel->setText(text);
-    }
+    m_infoLabel->setText(text);
 }
 
 void ImgUploaderBase::startDrag()
@@ -121,149 +107,53 @@ void ImgUploaderBase::startDrag()
     dragHandler->exec();
 }
 
-void ImgUploaderBase::showUploadResult(const UploadResult& result)
+void ImgUploaderBase::showPostUploadDialog()
 {
-    if (result.status == UploadResult::Success) {
-        m_showingFailedDialog = false;
-        if (m_spinner) {
-            m_spinner->deleteLater();
-            m_spinner = nullptr;
-        }
-        if (m_infoLabel) {
-            m_infoLabel->deleteLater();
-            m_infoLabel = nullptr;
-        }
+    m_infoLabel->deleteLater();
 
-        m_notification = new NotificationWidget();
-        m_vLayout->addWidget(m_notification);
+    m_notification = new NotificationWidget();
+    m_vLayout->addWidget(m_notification);
 
-        auto* imageLabel = new ImageLabel();
-        imageLabel->setScreenshot(m_pixmap);
-        imageLabel->setSizePolicy(QSizePolicy::Expanding,
-                                  QSizePolicy::Expanding);
-        connect(imageLabel,
-                &ImageLabel::dragInitiated,
-                this,
-                &ImgUploaderBase::startDrag);
-        m_vLayout->addWidget(imageLabel);
+    auto* imageLabel = new ImageLabel();
+    imageLabel->setScreenshot(m_pixmap);
+    imageLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    connect(imageLabel,
+            &ImageLabel::dragInitiated,
+            this,
+            &ImgUploaderBase::startDrag);
+    m_vLayout->addWidget(imageLabel);
 
-        m_hLayout = new QHBoxLayout();
-        m_vLayout->addLayout(m_hLayout);
+    m_hLayout = new QHBoxLayout();
+    m_vLayout->addLayout(m_hLayout);
 
-        m_copyUrlButton = new QPushButton(tr("Copy URL"));
-        m_openUrlButton = new QPushButton(tr("Open URL"));
-        m_openDeleteUrlButton = new QPushButton(tr("Delete image"));
-        m_toClipboardButton = new QPushButton(tr("Image to Clipboard."));
-        m_saveToFilesystemButton = new QPushButton(tr("Save image"));
-        m_hLayout->addWidget(m_copyUrlButton);
-        m_hLayout->addWidget(m_openUrlButton);
-        m_hLayout->addWidget(m_openDeleteUrlButton);
-        m_hLayout->addWidget(m_toClipboardButton);
-        m_hLayout->addWidget(m_saveToFilesystemButton);
+    m_copyUrlButton = new QPushButton(tr("Copy URL"));
+    m_openUrlButton = new QPushButton(tr("Open URL"));
+    m_openDeleteUrlButton = new QPushButton(tr("Delete image"));
+    m_toClipboardButton = new QPushButton(tr("Image to Clipboard."));
+    m_saveToFilesystemButton = new QPushButton(tr("Save image"));
+    m_hLayout->addWidget(m_copyUrlButton);
+    m_hLayout->addWidget(m_openUrlButton);
+    m_hLayout->addWidget(m_openDeleteUrlButton);
+    m_hLayout->addWidget(m_toClipboardButton);
+    m_hLayout->addWidget(m_saveToFilesystemButton);
 
-        connect(m_copyUrlButton,
-                &QPushButton::clicked,
-                this,
-                &ImgUploaderBase::copyURL);
-        connect(m_openUrlButton,
-                &QPushButton::clicked,
-                this,
-                &ImgUploaderBase::openURL);
-        connect(m_openDeleteUrlButton,
-                &QPushButton::clicked,
-                this,
-                &ImgUploaderBase::deleteCurrentImage);
-        connect(m_toClipboardButton,
-                &QPushButton::clicked,
-                this,
-                &ImgUploaderBase::copyImage);
-        connect(m_saveToFilesystemButton,
-                &QPushButton::clicked,
-                this,
-                &ImgUploaderBase::saveScreenshotToFilesystem);
-    } else if (result.status == UploadResult::Failed) {
-        m_showingFailedDialog = true;
-        if (m_spinner) {
-            m_spinner->deleteLater();
-            m_spinner = nullptr;
-        }
-        if (m_infoLabel) {
-            m_infoLabel->deleteLater();
-            m_infoLabel = nullptr;
-        }
+    connect(
+      m_copyUrlButton, &QPushButton::clicked, this, &ImgUploaderBase::copyURL);
+    connect(
+      m_openUrlButton, &QPushButton::clicked, this, &ImgUploaderBase::openURL);
+    connect(m_openDeleteUrlButton,
+            &QPushButton::clicked,
+            this,
+            &ImgUploaderBase::deleteCurrentImage);
+    connect(m_toClipboardButton,
+            &QPushButton::clicked,
+            this,
+            &ImgUploaderBase::copyImage);
 
-        m_notification = new NotificationWidget();
-        m_vLayout->addWidget(m_notification);
-
-        auto* errorLabel = new QLabel(result.errorMessage);
-        errorLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        errorLabel->setWordWrap(true);
-        m_vLayout->addWidget(errorLabel);
-
-        auto* imageLabel = new ImageLabel();
-        imageLabel->setScreenshot(m_pixmap);
-        imageLabel->setSizePolicy(QSizePolicy::Expanding,
-                                  QSizePolicy::Expanding);
-        connect(imageLabel,
-                &ImageLabel::dragInitiated,
-                this,
-                &ImgUploaderBase::startDrag);
-        m_vLayout->addWidget(imageLabel);
-
-        m_hLayout = new QHBoxLayout();
-        m_vLayout->addLayout(m_hLayout);
-
-        m_retryButton = new QPushButton(tr("Retry Upload"));
-        m_saveToFilesystemButton = new QPushButton(tr("Save image"));
-        m_hLayout->addWidget(m_retryButton);
-        m_hLayout->addWidget(m_saveToFilesystemButton);
-
-        connect(m_retryButton,
-                &QPushButton::clicked,
-                this,
-                &ImgUploaderBase::onRetryClicked);
-        connect(m_saveToFilesystemButton,
-                &QPushButton::clicked,
-                this,
-                &ImgUploaderBase::saveScreenshotToFilesystem);
-    }
-}
-
-void ImgUploaderBase::closeEvent(QCloseEvent* event)
-{
-    if (m_showingFailedDialog) {
-        m_showingFailedDialog = false;
-        emit uploadAbandoned();
-    }
-    QWidget::closeEvent(event);
-}
-
-void ImgUploaderBase::resetToUploadingState()
-{
-    m_showingFailedDialog = false;
-    if (m_notification) {
-        m_notification->deleteLater();
-        m_notification = nullptr;
-    }
-
-    clearHistoryLayout(m_vLayout);
-
-    m_spinner = new LoadSpinner(this);
-    m_spinner->setColor(ConfigHandler().uiColor());
-    m_spinner->start();
-
-    m_infoLabel = new QLabel(tr("Uploading Image"));
-    m_infoLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_infoLabel->setCursor(QCursor(Qt::IBeamCursor));
-
-    m_vLayout->addWidget(m_spinner, 0, Qt::AlignHCenter);
-    m_vLayout->addWidget(m_infoLabel);
-}
-
-void ImgUploaderBase::onRetryClicked()
-{
-    resetToUploadingState();
-    emit retryRequested();
+    QObject::connect(m_saveToFilesystemButton,
+                     &QPushButton::clicked,
+                     this,
+                     &ImgUploaderBase::saveScreenshotToFilesystem);
 }
 
 void ImgUploaderBase::openURL()

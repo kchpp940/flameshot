@@ -9,9 +9,11 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSlider>
@@ -29,6 +31,8 @@ SidePanelWidget::SidePanelWidget(QPixmap* p, QWidget* parent)
     if (parent != nullptr) {
         parent->installEventFilter(this);
     }
+
+    initPresetUI();
 
     auto* colorLayout = new QGridLayout();
 
@@ -227,4 +231,127 @@ void SidePanelWidget::hideEvent(QHideEvent* event)
 {
     QWidget::hideEvent(event);
     m_colorHex->clearFocus();
+}
+
+void SidePanelWidget::initPresetUI()
+{
+    auto* presetLabel = new QLabel(tr("Tool Presets: "), this);
+    m_layout->addWidget(presetLabel);
+
+    auto* presetHBox = new QHBoxLayout();
+
+    m_presetCombo = new QComboBox(this);
+    m_presetCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+    m_savePresetButton = new QPushButton(tr("Save"), this);
+    m_savePresetButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+
+    m_deletePresetButton = new QPushButton(tr("Delete"), this);
+    m_deletePresetButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+
+    presetHBox->addWidget(m_presetCombo);
+    presetHBox->addWidget(m_savePresetButton);
+    presetHBox->addWidget(m_deletePresetButton);
+
+    m_layout->addLayout(presetHBox);
+
+    m_presetCombo->addItem(tr("Select Preset..."));
+
+    connect(m_presetCombo,
+            QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this,
+            &SidePanelWidget::onPresetComboChanged);
+    connect(m_savePresetButton,
+            &QPushButton::clicked,
+            this,
+            &SidePanelWidget::onSavePresetClicked);
+    connect(m_deletePresetButton,
+            &QPushButton::clicked,
+            this,
+            &SidePanelWidget::onDeletePresetClicked);
+}
+
+void SidePanelWidget::setPresetNames(const QStringList& names)
+{
+    m_presetCombo->blockSignals(true);
+    QString current = m_presetCombo->currentText();
+    m_presetCombo->clear();
+    m_presetCombo->addItem(tr("Select Preset..."));
+
+    for (const QString& name : names) {
+        m_presetCombo->addItem(name);
+    }
+
+    if (!current.isEmpty() && names.contains(current)) {
+        m_presetCombo->setCurrentText(current);
+    } else {
+        m_presetCombo->setCurrentIndex(0);
+    }
+    m_presetCombo->blockSignals(false);
+}
+
+void SidePanelWidget::onPresetComboChanged(int index)
+{
+    if (index <= 0) {
+        return;
+    }
+    QString name = m_presetCombo->itemText(index);
+    emit presetSelected(name);
+}
+
+void SidePanelWidget::onSavePresetClicked()
+{
+    bool ok;
+    QString name = QInputDialog::getText(this,
+                                         tr("Save Preset"),
+                                         tr("Enter preset name:"),
+                                         QLineEdit::Normal,
+                                         QString(),
+                                         &ok);
+
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+
+    bool exists = false;
+    for (int i = 1; i < m_presetCombo->count(); ++i) {
+        if (m_presetCombo->itemText(i) == name) {
+            exists = true;
+            break;
+        }
+    }
+    if (exists) {
+        QMessageBox::StandardButton reply = QMessageBox::question(
+          this,
+          tr("Overwrite Preset"),
+          tr("A preset named \"%1\" already exists. Overwrite?").arg(name),
+          QMessageBox::Yes | QMessageBox::No);
+
+        if (reply != QMessageBox::Yes) {
+            return;
+        }
+    }
+
+    emit savePresetRequested(name);
+}
+
+void SidePanelWidget::onDeletePresetClicked()
+{
+    QString current = m_presetCombo->currentText();
+    if (current.isEmpty() || current == tr("Select Preset...")) {
+        QMessageBox::information(this,
+                                 tr("Delete Preset"),
+                                 tr("Please select a preset to delete."));
+        return;
+    }
+
+    QMessageBox::StandardButton reply = QMessageBox::question(
+      this,
+      tr("Delete Preset"),
+      tr("Are you sure you want to delete preset \"%1\"?").arg(current),
+      QMessageBox::Yes | QMessageBox::No);
+
+    if (reply == QMessageBox::Yes) {
+        emit deletePresetRequested(current);
+    }
 }

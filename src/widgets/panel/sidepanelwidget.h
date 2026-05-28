@@ -4,6 +4,7 @@
 #pragma once
 
 #include "QtColorWidgets/color_wheel.hpp"
+#include <QComboBox>
 #include <QSpinBox>
 #include <QWidget>
 
@@ -36,20 +37,28 @@ signals:
     void hidePanel();
     void displayGridChanged(bool display);
     void gridSizeChanged(int size);
+    void presetSelected(const QString& name);
+    void savePresetRequested(const QString& name);
+    void deletePresetRequested(const QString& name);
 
 public slots:
     void onToolSizeChanged(int tool);
     void onColorChanged(const QColor& color);
     void startColorGrab();
+    void setPresetNames(const QStringList& names);
 
 private slots:
     void onColorGrabFinished();
     void onColorGrabAborted();
     void onTemporaryColorUpdated(const QColor& color);
+    void onPresetComboChanged(int index);
+    void onSavePresetClicked();
+    void onDeletePresetClicked();
 
 private:
     void finalizeGrab();
     void updateColorNoWheel(const QColor& color);
+    void initPresetUI();
 
     bool eventFilter(QObject* obj, QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
@@ -68,4 +77,8 @@ private:
     int m_toolSize{};
     QCheckBox* m_gridCheck{ nullptr };
     QSpinBox* m_gridSizeSpin{ nullptr };
+
+    QComboBox* m_presetCombo;
+    QPushButton* m_savePresetButton;
+    QPushButton* m_deletePresetButton;
 };

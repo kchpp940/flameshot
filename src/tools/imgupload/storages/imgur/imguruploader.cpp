@@ -31,9 +31,7 @@ ImgurUploader::ImgurUploader(const QPixmap& capture, QWidget* parent)
 
 void ImgurUploader::handleReply(QNetworkReply* reply)
 {
-    if (spinner()) {
-        spinner()->deleteLater();
-    }
+    spinner()->deleteLater();
     m_currentImageName.clear();
     QJsonDocument response = QJsonDocument::fromJson(reply->readAll());
     QJsonObject json = response.object();
@@ -43,20 +41,20 @@ void ImgurUploader::handleReply(QNetworkReply* reply)
 
         auto deleteToken = data[QStringLiteral("deletehash")].toString();
 
+        // save history
         m_currentImageName = imageURL().toString();
         int lastSlash = m_currentImageName.lastIndexOf("/");
         if (lastSlash >= 0) {
             m_currentImageName = m_currentImageName.mid(lastSlash + 1);
         }
 
-        UploadResult result;
-        result.status = UploadResult::Success;
-        result.url = imageURL();
-        result.pixmap = pixmap();
-        result.storageType = "imgur";
-        result.deleteToken = deleteToken;
-        result.fileName = m_currentImageName;
-        emit uploadDone(result);
+        // save image to history
+        History history;
+        m_currentImageName =
+          history.packFileName("imgur", deleteToken, m_currentImageName);
+        history.save(pixmap(), m_currentImageName);
+
+        emit uploadOk(imageURL());
     } else {
         QString status;
         if (json.contains(QStringLiteral("errors")) &&
@@ -71,18 +69,7 @@ void ImgurUploader::handleReply(QNetworkReply* reply)
             }
         }
 
-        QString errorMessage = reply->errorString();
-        if (!status.isEmpty()) {
-            errorMessage += "\n" + status;
-        }
-
-        setInfoLabelText(errorMessage);
-
-        UploadResult result;
-        result.status = UploadResult::Failed;
-        result.errorMessage = errorMessage;
-        result.pixmap = pixmap();
-        emit uploadDone(result);
+        setInfoLabelText(reply->errorString() + "\n" + status);
     }
     new QShortcut(Qt::Key_Escape, this, SLOT(close()));
 }
@@ -120,4 +107,6 @@ void ImgurUploader::deleteImage(const QString& fileName,
     if (!successful) {
         notification()->showMessage(tr("Unable to open the URL."));
     }
+
+    emit deleteOk();
 }

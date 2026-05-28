@@ -5,7 +5,6 @@
 #include "widgets/uploadlineitem.h"
 
 #include <QDateTime>
-#include <QFile>
 #include <QFileInfo>
 #include <QPixmap>
 #include <QPushButton>
@@ -24,20 +23,8 @@ void scaleThumbnail(QPixmap& pixmap)
 
 void clearHistoryLayout(QLayout* layout)
 {
-    if (!layout) {
-        return;
-    }
-    while (layout->count() > 0) {
-        QLayoutItem* item = layout->takeAt(0);
-        if (item) {
-            if (item->widget()) {
-                delete item->widget();
-            }
-            if (item->layout()) {
-                clearHistoryLayout(item->layout());
-            }
-            delete item;
-        }
+    while (layout->count() != 0) {
+        delete layout->takeAt(0);
     }
 }
 
@@ -107,17 +94,6 @@ void UploadHistory::addLine(const QString& path, const QString& fileName)
     });
 
     ui->historyContainer->addWidget(line);
-}
-
-void UploadHistory::clearHistory()
-{
-    History history;
-    QList<QString> historyFiles = history.history();
-    for (const auto& fileName : historyFiles) {
-        QFile file(history.path() + fileName);
-        file.remove();
-    }
-    loadHistory();
 }
 
 UploadHistory::~UploadHistory()
