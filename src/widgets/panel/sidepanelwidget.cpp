@@ -144,20 +144,14 @@ void SidePanelWidget::onColorChanged(const QColor& color)
 {
     m_color = color;
     updateColorNoWheel(color);
-    m_colorWheel->blockSignals(true);
     m_colorWheel->setColor(color);
-    m_colorWheel->blockSignals(false);
 }
 
 void SidePanelWidget::onToolSizeChanged(int t)
 {
     m_toolSize = qBound(0, t, maxToolSize);
-    m_toolSizeSlider->blockSignals(true);
-    m_toolSizeSpin->blockSignals(true);
     m_toolSizeSlider->setValue(m_toolSize);
     m_toolSizeSpin->setValue(m_toolSize);
-    m_toolSizeSlider->blockSignals(false);
-    m_toolSizeSpin->blockSignals(false);
 }
 
 void SidePanelWidget::startColorGrab()

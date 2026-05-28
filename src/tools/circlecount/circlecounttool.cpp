@@ -36,7 +36,7 @@ bool CircleCountTool::isValid() const
 
 QRect CircleCountTool::mousePreviewRect(const CaptureContext& context) const
 {
-    int width = (context.toolState.toolSize + THICKNESS_OFFSET) * 2;
+    int width = (context.toolSize + THICKNESS_OFFSET) * 2;
     QRect rect(0, 0, width, width);
     rect.moveCenter(context.mousePos);
     return rect;
@@ -176,14 +176,14 @@ void CircleCountTool::process(QPainter& painter, const QPixmap& pixmap)
 void CircleCountTool::paintMousePreview(QPainter& painter,
                                         const CaptureContext& context)
 {
-    onSizeChanged(context.toolState.toolSize + PADDING_VALUE);
+    onSizeChanged(context.toolSize + PADDING_VALUE);
 
     // Thickness for pen is *2 to range from radius to diameter to match the
     // ellipse draw function
     auto orig_pen = painter.pen();
     auto orig_opacity = painter.opacity();
     painter.setOpacity(0.35);
-    painter.setPen(QPen(context.toolState.color,
+    painter.setPen(QPen(context.color,
                         (size() + THICKNESS_OFFSET) * 2,
                         Qt::SolidLine,
                         Qt::RoundCap));

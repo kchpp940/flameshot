@@ -64,6 +64,10 @@ static int setup_unix_signal_handlers()
 
 int requestCaptureAndWait(const CaptureRequest& req)
 {
+#if defined(Q_OS_MACOS)
+    // On MacOS, ensure daemon is started for CLI commands to host widgets
+    FlameshotDaemon::start();
+#endif
     Flameshot* flameshot = Flameshot::instance();
     flameshot->requestCapture(req);
     QObject::connect(flameshot, &Flameshot::captureTaken, [&](const QPixmap&) {
@@ -465,22 +469,6 @@ int main(int argc, char* argv[])
         flameshot->launcher();
         qApp->exec();
     } else if (parser.isSet(guiArgument)) { // GUI
-        reinitializeAsQApplication(argc, argv, translator, qtTranslator);
-
-        // Prevent multiple instances of 'flameshot gui' from running if not
-        // configured to do so.
-        if (!ConfigHandler().allowMultipleGuiInstances()) {
-            auto* mutex = guiMutexLock();
-            if (!mutex) {
-                return 1;
-            }
-            QObject::connect(
-              qApp, &QCoreApplication::aboutToQuit, qApp, [mutex]() {
-                  mutex->detach();
-                  delete mutex;
-              });
-        }
-
         // Option values
         QString path = parser.value(pathOption);
         if (!path.isEmpty()) {
@@ -523,12 +511,28 @@ int main(int argc, char* argv[])
                 req.addSaveTask();
             }
         }
+
+        reinitializeAsQApplication(argc, argv, translator, qtTranslator);
+
+        // Prevent multiple instances of 'flameshot gui' from running if not
+        // configured to do so.
+        if (!ConfigHandler().allowMultipleGuiInstances()) {
+            auto* mutex = guiMutexLock();
+            if (!mutex) {
+                return 1;
+            }
+            QObject::connect(
+              qApp, &QCoreApplication::aboutToQuit, qApp, [mutex]() {
+                  mutex->detach();
+                  delete mutex;
+              });
+        }
+
+        // Use the request we already built above
         int guiExitCode = requestCaptureAndWait(req);
         delete qApp;
         return guiExitCode;
     } else if (parser.isSet(fullArgument)) { // FULL
-        reinitializeAsQApplication(argc, argv, translator, qtTranslator);
-
         // Option values
         QString path = parser.value(pathOption);
         if (!path.isEmpty()) {
@@ -551,14 +555,14 @@ int main(int argc, char* argv[])
         if (!clipboard && path.isEmpty() && !raw) {
             req.addSaveTask();
         }
+
+        reinitializeAsQApplication(argc, argv, translator, qtTranslator);
         {
             int fullExitCode = requestCaptureAndWait(req);
             delete qApp;
             return fullExitCode;
         }
     } else if (parser.isSet(screenArgument)) { // SCREEN
-        reinitializeAsQApplication(argc, argv, translator, qtTranslator);
-
         QString numberStr = parser.value(screenNumberOption);
         // Option values
         int screenNumber =
@@ -609,6 +613,7 @@ int main(int argc, char* argv[])
             req.addSaveTask();
         }
 
+        reinitializeAsQApplication(argc, argv, translator, qtTranslator);
         {
             int screenExitCode = requestCaptureAndWait(req);
             delete qApp;

@@ -96,20 +96,13 @@ Flameshot::Flameshot()
 #endif
 #if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
     // Set global shortcuts for MacOS or Windows
-    m_HotkeyScreenshotCapture = new QHotkey(
-      QKeySequence(ConfigHandler().shortcut("TAKE_SCREENSHOT")), true, this);
-    QObject::connect(m_HotkeyScreenshotCapture,
-                     &QHotkey::activated,
-                     qApp,
-                     [this]() { gui(); });
-#endif
-#if (defined(Q_OS_MACOS) && ENABLE_IMGUR)
-    m_HotkeyScreenshotHistory = new QHotkey(
-      QKeySequence(ConfigHandler().shortcut("SCREENSHOT_HISTORY")), true, this);
-    QObject::connect(m_HotkeyScreenshotHistory,
-                     &QHotkey::activated,
-                     qApp,
-                     [this]() { history(); });
+    updateGlobalShortcuts();
+
+    // Listen for config changes to update shortcuts dynamically
+    connect(ConfigHandler::getInstance(),
+            &ConfigHandler::fileChanged,
+            this,
+            &Flameshot::updateGlobalShortcuts);
 #endif
 }
 
@@ -125,59 +118,55 @@ CaptureWidget* Flameshot::gui(const CaptureRequest& req)
         return nullptr;
     }
 
-#if defined(Q_OS_MACOS)
-    // This is required on MacOS because of Mission Control. If you'll switch to
-    // another Desktop you cannot take a new screenshot from the tray, you have
-    // to switch back to the Flameshot Desktop manually. It is not obvious and a
-    // large number of users are confused and report a bug.
+    // Capture session guard: activate existing window instead of forcing deletion
     if (m_captureWindow != nullptr) {
-        m_captureWindow->close();
-        delete m_captureWindow;
-        m_captureWindow = nullptr;
-    }
-#endif
-
-    if (nullptr == m_captureWindow) {
-        // TODO is this unnecessary now?
-        int timeout = 5000; // 5 seconds
-        const int delay = 100;
-        QWidget* modalWidget = nullptr;
-        for (; timeout >= 0; timeout -= delay) {
-            modalWidget = qApp->activeModalWidget();
-            if (nullptr == modalWidget) {
-                break;
-            }
-            modalWidget->close();
-            modalWidget->deleteLater();
-            QThread::msleep(delay);
-        }
-        if (0 == timeout) {
-            QMessageBox::warning(
-              nullptr, tr("Error"), tr("Unable to close active modal widgets"));
-            return nullptr;
-        }
-
-        m_captureWindow = new CaptureWidget(req);
-
-#ifdef Q_OS_WIN
-        m_captureWindow->show();
-#elif defined(Q_OS_MACOS)
-        if (ConfigHandler().useNativeFullscreen()) {
-            m_captureWindow->showFullScreen();
-        } else {
-            m_captureWindow->show();
-        }
         m_captureWindow->activateWindow();
         m_captureWindow->raise();
-#else
-        m_captureWindow->showFullScreen();
-//        m_captureWindow->show(); // For CaptureWidget Debugging under Linux
-#endif
-        return m_captureWindow;
-    } else {
         emit captureFailed();
         return nullptr;
     }
+
+    // TODO is this unnecessary now?
+    int timeout = 5000; // 5 seconds
+    const int delay = 100;
+    QWidget* modalWidget = nullptr;
+    for (; timeout >= 0; timeout -= delay) {
+        modalWidget = qApp->activeModalWidget();
+        if (nullptr == modalWidget) {
+            break;
+        }
+        modalWidget->close();
+        modalWidget->deleteLater();
+        QThread::msleep(delay);
+    }
+    if (0 == timeout) {
+        QMessageBox::warning(
+          nullptr, tr("Error"), tr("Unable to close active modal widgets"));
+        return nullptr;
+    }
+
+    m_captureWindow = new CaptureWidget(req);
+
+    // Reset pointer when widget is destroyed
+    connect(m_captureWindow, &QObject::destroyed, this, [this]() {
+        m_captureWindow = nullptr;
+    });
+
+#ifdef Q_OS_WIN
+    m_captureWindow->show();
+#elif defined(Q_OS_MACOS)
+    if (ConfigHandler().useNativeFullscreen()) {
+        m_captureWindow->showFullScreen();
+    } else {
+        m_captureWindow->show();
+    }
+    m_captureWindow->activateWindow();
+    m_captureWindow->raise();
+#else
+    m_captureWindow->showFullScreen();
+//        m_captureWindow->show(); // For CaptureWidget Debugging under Linux
+#endif
+    return m_captureWindow;
 }
 
 void Flameshot::screen(CaptureRequest req, const int screenNumber)
@@ -530,6 +519,36 @@ bool Flameshot::haveExternalWidget()
 {
     return m_haveExternalWidget;
 }
+
+#if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
+void Flameshot::updateGlobalShortcuts()
+{
+    QKeySequence captureShortcut(ConfigHandler().shortcut("TAKE_SCREENSHOT"));
+
+    if (m_HotkeyScreenshotCapture) {
+        m_HotkeyScreenshotCapture->setShortcut(captureShortcut, !captureShortcut.isEmpty());
+    } else if (!captureShortcut.isEmpty()) {
+        m_HotkeyScreenshotCapture = new QHotkey(captureShortcut, true, this);
+        QObject::connect(m_HotkeyScreenshotCapture,
+                         &QHotkey::activated,
+                         qApp,
+                         [this]() { gui(); });
+    }
+
+#if (defined(Q_OS_MACOS) && ENABLE_IMGUR)
+    QKeySequence historyShortcut(ConfigHandler().shortcut("SCREENSHOT_HISTORY"));
+    if (m_HotkeyScreenshotHistory) {
+        m_HotkeyScreenshotHistory->setShortcut(historyShortcut, !historyShortcut.isEmpty());
+    } else if (!historyShortcut.isEmpty()) {
+        m_HotkeyScreenshotHistory = new QHotkey(historyShortcut, true, this);
+        QObject::connect(m_HotkeyScreenshotHistory,
+                         &QHotkey::activated,
+                         qApp,
+                         [this]() { history(); });
+    }
+#endif
+}
+#endif
 
 // STATIC ATTRIBUTES
 Flameshot::Origin Flameshot::m_origin = Flameshot::DAEMON;

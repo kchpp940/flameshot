@@ -95,7 +95,19 @@ TrayIcon::TrayIcon(QObject* parent)
 
 TrayIcon::~TrayIcon()
 {
-    delete m_menu;
+    hide();
+
+    if (m_screenMenu) {
+        m_screenMenu->clear();
+        delete m_screenMenu;
+        m_screenMenu = nullptr;
+    }
+
+    if (m_menu) {
+        m_menu->clear();
+        delete m_menu;
+        m_menu = nullptr;
+    }
 }
 
 #if !defined(DISABLE_UPDATE_CHECKER)

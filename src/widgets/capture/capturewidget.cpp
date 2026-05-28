@@ -257,9 +257,11 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
 
     m_notifierBox->hide();
     connect(m_notifierBox, &NotifierBox::hidden, this, [this]() {
+        // Show cursor if it was hidden while adjusting tool size
         updateCursor();
         m_toolSizeByKeyboard = 0;
-        onToolSizeChanged(m_context.toolState.toolSize);
+        onToolSizeChanged(m_context.toolSize);
+        onToolSizeSettled(m_context.toolSize);
     });
 
     m_config.checkAndHandleError();
@@ -608,24 +610,10 @@ void CaptureWidget::releaseActiveTool()
 
 void CaptureWidget::uncheckActiveTool()
 {
-    if (m_activeButton) {
-        m_config.setToolSize(activeButtonToolType(), m_context.toolState.toolSize);
-        m_activeButton->setColor(m_uiColor);
-        m_panel->setToolWidget(nullptr);
-
-        // Update tool preview area before clearing the button pointer
-        updateTool(m_activeButton->tool());
-    }
-
-    // All state changes go through the unified entry point.
-    // Keep current color/size, only reset tool type to NONE.
-    // Since toolType=NONE, setToolState automatically skips syncing to
-    // selected objects; persist=false so config is not overwritten.
-    setToolState(m_context.toolState.color,
-                 m_context.toolState.toolSize,
-                 CaptureTool::NONE,
-                 false);
-
+    // uncheck active tool
+    m_panel->setToolWidget(nullptr);
+    m_activeButton->setColor(m_uiColor);
+    updateTool(activeButtonTool());
     m_activeButton = nullptr;
     releaseActiveTool();
     updateSelectionState();
@@ -866,6 +854,7 @@ void CaptureWidget::pushObjectsStateToUndoStack()
 
 int CaptureWidget::selectToolItemAtPos(const QPoint& pos)
 {
+    // Try to select existing tool, "-1" - no active tool
     int activeLayerIndex = -1;
     auto selectionMouseSide = m_selection->getMouseSide(pos);
     if (m_activeButton.isNull() &&
@@ -876,8 +865,12 @@ int CaptureWidget::selectToolItemAtPos(const QPoint& pos)
         if (!toolItem ||
             (toolItem && !toolItem->boundingRect().contains(pos))) {
             activeLayerIndex = m_captureToolObjects.find(pos, size());
+            int oldToolSize = m_context.toolSize;
             m_panel->setActiveLayer(activeLayerIndex);
             drawObjectSelection();
+            if (oldToolSize != m_context.toolSize) {
+                emit toolSizeChanged(m_context.toolSize);
+            }
         }
     }
     return activeLayerIndex;
@@ -1041,14 +1034,13 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
     if (e->button() == Qt::LeftButton && m_colorPicker->isVisible()) {
         // Color picker
         if (m_colorPicker->isVisible() && m_panel->activeLayerIndex() >= 0 &&
-            m_context.toolState.color.isValid()) {
+            m_context.color.isValid()) {
             pushObjectsStateToUndoStack();
         }
         m_colorPicker->setNewColor();
         m_colorPicker->hide();
-        if (!m_context.toolState.color.isValid()) {
-            QColor defaultColor = ConfigHandler().drawColor();
-            setToolStateColor(defaultColor, true);
+        if (!m_context.color.isValid()) {
+            m_context.color = ConfigHandler().drawColor();
             m_panel->show();
         }
     } else if (m_mouseIsClicked) {
@@ -1082,7 +1074,9 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
  */
 void CaptureWidget::setToolSize(int size)
 {
-    int boundedSize = qBound(1, size, maxToolSize);
+    int oldSize = m_context.toolSize;
+    m_context.toolSize = qBound(1, size, maxToolSize);
+    updateTool(activeButtonTool());
 
     QScreen* topLeftScreen = QGuiAppCurrentScreen().currentScreen();
     QPoint topLeft(0, 0);
@@ -1096,159 +1090,11 @@ void CaptureWidget::setToolSize(int size)
     }
     int offset = m_notifierBox->width() / 4;
     m_notifierBox->move(mapFromGlobal(topLeft) + QPoint(offset, offset));
-    m_notifierBox->showMessage(QString::number(boundedSize));
+    m_notifierBox->showMessage(QString::number(m_context.toolSize));
 
-    setToolStateSize(boundedSize, true);
-}
-
-// Unified forward sync entry point - for user-initiated state changes.
-// Updates the single source of truth (m_context.toolState), syncs
-// template tools + selected object + sidebar, persists to config
-// if persist is true.
-void CaptureWidget::setToolState(const QColor& color,
-                                 int toolSize,
-                                 CaptureTool::Type toolType,
-                                 bool persist,
-                                 bool force)
-{
-    int boundedSize = qBound(1, toolSize, maxToolSize);
-    ToolState newState{ color, boundedSize, toolType };
-    if (!force && newState == m_context.toolState) {
-        return;
+    if (m_context.toolSize != oldSize) {
+        emit toolSizeChanged(m_context.toolSize);
     }
-
-    ToolState oldState = m_context.toolState;
-    m_context.toolState = newState;
-
-    if (persist) {
-        if (newState.color.isValid() && newState.color != oldState.color) {
-            m_config.setDrawColor(newState.color);
-        }
-        if (newState.toolSize != oldState.toolSize &&
-            newState.toolType != CaptureTool::NONE) {
-            m_config.setToolSize(newState.toolType, newState.toolSize);
-        }
-    }
-
-    // Sync template tool + active drawing tool via unified interface
-    CaptureTool* btnTool = activeButtonTool();
-    if (btnTool) {
-        btnTool->applyToolState(newState);
-    }
-
-    if (m_activeTool) {
-        updateTool(m_activeTool);
-    }
-
-    // Only sync to selected object when a drawing tool is active.
-    // When toolType is NONE, we're just browsing - don't modify objects.
-    if (toolType != CaptureTool::NONE) {
-        auto toolItem = activeToolObject();
-        if (toolItem) {
-            ToolState prevObjState = toolItem->toolState();
-            toolItem->applyToolState(newState);
-            if (prevObjState != toolItem->toolState()) {
-                if (!m_existingObjectIsChanged) {
-                    m_captureToolObjectsBackup = m_captureToolObjects;
-                    m_existingObjectIsChanged = true;
-                }
-                drawToolsData();
-                updateTool(toolItem);
-            }
-        }
-    }
-
-    if (force || (newState.color.isValid() && newState.color != oldState.color)) {
-        emit colorChanged(newState.color);
-    }
-    if (force || (newState.toolSize != oldState.toolSize)) {
-        emit toolSizeChanged(newState.toolSize);
-    }
-
-    if (btnTool && btnTool->showMousePreview()) {
-        setCursor(Qt::BlankCursor);
-        repaint();
-    }
-}
-
-// Unified backward sync entry point - for reading state FROM a selected
-// object INTO toolState. Syncs template tools + sidebar only; does NOT
-// update selected object, does NOT persist to config, does NOT change
-// the active tool type.
-void CaptureWidget::syncStateFromObject(const QColor& color,
-                                        int toolSize)
-{
-    int boundedSize = (toolSize > 0) ? qBound(1, toolSize, maxToolSize)
-                                     : m_context.toolState.toolSize;
-    QColor boundedColor = color.isValid() ? color : m_context.toolState.color;
-
-    ToolState newState{ boundedColor,
-                        boundedSize,
-                        m_context.toolState.toolType };
-    if (newState == m_context.toolState) {
-        return;
-    }
-
-    ToolState oldState = m_context.toolState;
-    m_context.toolState = newState;
-
-    // Sync template tool + active drawing tool via unified interface
-    CaptureTool* btnTool = activeButtonTool();
-    if (btnTool) {
-        btnTool->applyToolState(newState);
-    }
-
-    if (m_activeTool) {
-        updateTool(m_activeTool);
-    }
-
-    // NOTE: intentionally do NOT applyToolState to activeToolObject() -
-    // we are reading FROM it, not writing TO it.
-
-    if (newState.color.isValid() && newState.color != oldState.color) {
-        emit colorChanged(newState.color);
-    }
-    if (newState.toolSize != oldState.toolSize) {
-        emit toolSizeChanged(newState.toolSize);
-    }
-
-    if (btnTool && btnTool->showMousePreview()) {
-        setCursor(Qt::BlankCursor);
-        repaint();
-    }
-}
-
-void CaptureWidget::setToolStateColor(const QColor& color,
-                                      bool persist,
-                                      bool force)
-{
-    setToolState(color,
-                 m_context.toolState.toolSize,
-                 static_cast<CaptureTool::Type>(m_context.toolState.toolType),
-                 persist,
-                 force);
-}
-
-void CaptureWidget::setToolStateSize(int toolSize,
-                                     bool persist,
-                                     bool force)
-{
-    setToolState(m_context.toolState.color,
-                 toolSize,
-                 static_cast<CaptureTool::Type>(m_context.toolState.toolType),
-                 persist,
-                 force);
-}
-
-void CaptureWidget::setToolStateType(CaptureTool::Type toolType,
-                                     bool force)
-{
-    int toolSize = m_config.toolSize(toolType);
-    setToolState(m_context.toolState.color,
-                 toolSize,
-                 toolType,
-                 false,
-                 force);
 }
 
 void CaptureWidget::keyPressEvent(QKeyEvent* e)
@@ -1260,7 +1106,7 @@ void CaptureWidget::keyPressEvent(QKeyEvent* e)
                e->modifiers() == Qt::KeypadModifier)) { // digit received
         m_toolSizeByKeyboard = 10 * m_toolSizeByKeyboard + digit;
         setToolSize(m_toolSizeByKeyboard);
-        if (m_context.toolState.toolSize != m_toolSizeByKeyboard) {
+        if (m_context.toolSize != m_toolSizeByKeyboard) {
             // The tool size was out of range and was clipped by setToolSize
             m_toolSizeByKeyboard = 0;
         }
@@ -1320,7 +1166,7 @@ void CaptureWidget::wheelEvent(QWheelEvent* e)
         }
     }
 
-    setToolSize(m_context.toolState.toolSize + toolSizeOffset);
+    setToolSize(m_context.toolSize + toolSizeOffset);
 }
 
 void CaptureWidget::resizeEvent(QResizeEvent* e)
@@ -1351,11 +1197,10 @@ void CaptureWidget::changeEvent(QEvent* e)
 
 void CaptureWidget::initContext(bool fullscreen, const CaptureRequest& req)
 {
-    m_context.toolState.color = m_config.drawColor();
-    m_context.toolState.toolSize = m_config.drawThickness();
-    m_context.toolState.toolType = CaptureTool::NONE;
+    m_context.color = m_config.drawColor();
     m_context.widgetOffset = mapToGlobal(QPoint(0, 0));
     m_context.mousePos = mapFromGlobal(QCursor::pos());
+    m_context.toolSize = m_config.drawThickness();
     m_context.fullscreen = fullscreen;
 
     // initialize m_context.request
@@ -1453,14 +1298,9 @@ void CaptureWidget::initPanel()
             &SidePanelWidget::gridSizeChanged,
             this,
             &CaptureWidget::onGridSizeChanged);
-    // Sync all components via the unified entry point.
-    // force=true ensures sidebar receives initial values even though state
-    // hasn't changed since initContext.
-    setToolState(m_context.toolState.color,
-                 m_context.toolState.toolSize,
-                 static_cast<CaptureTool::Type>(m_context.toolState.toolType),
-                 false,
-                 true);
+    // TODO replace with a CaptureWidget signal
+    emit m_sidePanel->colorChanged(m_context.color);
+    emit toolSizeChanged(m_context.toolSize);
     m_panel->pushWidget(m_sidePanel);
 
     // Fill undo/redo/history list widget
@@ -1573,37 +1413,19 @@ void CaptureWidget::setState(CaptureToolButton* b)
     if (b->tool()->isSelectable()) {
         if (m_activeButton != b) {
             if (m_activeButton) {
-                m_config.setToolSize(activeButtonToolType(),
-                                     m_context.toolState.toolSize);
                 m_activeButton->setColor(m_uiColor);
             }
             m_activeButton = b;
             m_activeButton->setColor(m_contrastUiColor);
             m_panel->setActiveLayer(-1);
             m_panel->setToolWidget(b->tool()->configurationWidget());
-
-            // Sync all state through unified entry point - this loads the new
-            // tool's persisted size from config and syncs all components
-            setToolStateType(b->tool()->type());
         } else if (m_activeButton) {
-            m_config.setToolSize(activeButtonToolType(),
-                                 m_context.toolState.toolSize);
             m_panel->clearToolWidget();
             m_activeButton->setColor(m_uiColor);
-
-            // Update tool preview area before clearing the button pointer
-            updateTool(m_activeButton->tool());
             m_activeButton = nullptr;
-
-            // All state changes go through the unified entry point.
-            // Since toolType=NONE, setToolState automatically skips syncing
-            // to selected objects; persist=false so config is not overwritten.
-            int defaultSize = m_config.drawThickness();
-            setToolState(m_context.toolState.color,
-                         defaultSize,
-                         CaptureTool::NONE,
-                         false);
         }
+        m_context.toolSize = ConfigHandler().toolSize(activeButtonToolType());
+        emit toolSizeChanged(m_context.toolSize);
         updateCursor();
         updateSelectionState();
         updateTool(b->tool());
@@ -1666,10 +1488,10 @@ void CaptureWidget::handleToolSignal(CaptureTool::Request r)
             }
             break;
         case CaptureTool::REQ_INCREASE_TOOL_SIZE:
-            setToolSize(m_context.toolState.toolSize + 1);
+            setToolSize(m_context.toolSize + 1);
             break;
         case CaptureTool::REQ_DECREASE_TOOL_SIZE:
-            setToolSize(m_context.toolState.toolSize - 1);
+            setToolSize(m_context.toolSize - 1);
             break;
         default:
             break;
@@ -1683,22 +1505,58 @@ void CaptureWidget::handleToolSignal(CaptureTool::Request r)
  */
 void CaptureWidget::onToolSizeChanged(int t)
 {
-    setToolStateSize(t, true);
+
+    m_context.toolSize = t;
+    CaptureTool* tool = activeButtonTool();
+    if (tool && tool->showMousePreview()) {
+        setCursor(Qt::BlankCursor);
+        tool->onSizeChanged(t);
+    }
+
+    // update tool size of object being drawn
+    if (m_activeTool != nullptr) {
+        updateTool(m_activeTool);
+    }
+
+    // update tool size of selected object
+    auto toolItem = activeToolObject();
+    if (toolItem) {
+        // Change thickness
+        toolItem->onSizeChanged(t);
+        if (!m_existingObjectIsChanged) {
+            m_captureToolObjectsBackup = m_captureToolObjects;
+            m_existingObjectIsChanged = true;
+        }
+        drawToolsData();
+        updateTool(toolItem);
+    }
+
+    // Force a repaint to prevent artifacting
+    this->repaint();
 }
 
 void CaptureWidget::onToolSizeSettled(int size)
 {
-    Q_UNUSED(size);
-    // No-op - persistence is now handled by onToolSizeChanged via setToolState
+    m_config.setToolSize(activeButtonToolType(), size);
 }
 
 void CaptureWidget::setDrawColor(const QColor& c)
 {
-    if (!c.isValid()) {
-        return;
+    m_context.color = c;
+    if (m_context.color.isValid()) {
+        ConfigHandler().setDrawColor(m_context.color);
+        emit colorChanged(c);
+        // Update mouse preview
+        updateTool(activeButtonTool());
+
+        // change color for the active tool
+        auto toolItem = activeToolObject();
+        if (toolItem) {
+            // Change color
+            toolItem->onColorChanged(c);
+            drawToolsData();
+        }
     }
-    CaptureTool::Type type = static_cast<CaptureTool::Type>(m_context.toolState.toolType);
-    setToolState(c, m_context.toolState.toolSize, type, true);
 }
 
 void CaptureWidget::updateActiveLayer(int layer)
@@ -1862,8 +1720,12 @@ void CaptureWidget::initShortcuts()
 
 void CaptureWidget::deleteCurrentTool()
 {
+    int oldToolSize = m_context.toolSize;
     m_panel->slotButtonDelete(true);
     drawObjectSelection();
+    if (oldToolSize != m_context.toolSize) {
+        emit toolSizeChanged(m_context.toolSize);
+    }
 }
 
 void CaptureWidget::updateSizeIndicator()
@@ -1996,17 +1858,13 @@ void CaptureWidget::drawObjectSelection()
     if (toolItem && !toolItem->editMode()) {
         QPainter painter(&m_context.screenshot);
         toolItem->drawObjectSelection(painter);
-
+        // TODO move this elsewhere
+        if (m_context.toolSize != toolItem->size()) {
+            m_context.toolSize = toolItem->size();
+        }
         if (activeToolObject() && m_activeButton) {
             uncheckActiveTool();
         }
-
-        // Read the object's visual state via the unified interface.
-        // syncStateFromObject will sync template tools + sidebar only;
-        // it will NOT write back to the object, will NOT persist,
-        // and will NOT change the tool type.
-        ToolState objState = toolItem->toolState();
-        syncStateFromObject(objState.color, objState.toolSize);
     }
 }
 
@@ -2117,27 +1975,19 @@ void CaptureWidget::setCaptureToolObjects(
     drawToolsData();
     updateLayersPanel();
     drawObjectSelection();
-
-    // If no object is selected after undo/redo, restore the sidebar state
-    // to the current tool state. Otherwise the sidebar would remain showing
-    // the previous selected object's values. We use force=true to ensure
-    // the sidebar receives the values even though toolState hasn't changed.
-    if (!activeToolObject()) {
-        setToolState(m_context.toolState.color,
-                     m_context.toolState.toolSize,
-                     static_cast<CaptureTool::Type>(m_context.toolState.toolType),
-                     false,
-                     true);
-    }
 }
 
 void CaptureWidget::undo()
 {
     if (m_activeTool &&
         (m_activeTool->isChanged() || m_activeTool->editMode())) {
+        // Remove selection on undo, at the same time commit current tool will
+        // be called
         m_panel->setActiveLayer(-1);
     }
 
+    // drawToolsData is called twice to update both previous and new regions
+    // FIXME this is a temporary workaround
     drawToolsData();
     m_undoStack.undo();
     drawToolsData();
@@ -2148,6 +1998,8 @@ void CaptureWidget::undo()
 
 void CaptureWidget::redo()
 {
+    // drawToolsData is called twice to update both previous and new regions
+    // FIXME this is a temporary workaround
     drawToolsData();
     m_undoStack.redo();
     drawToolsData();

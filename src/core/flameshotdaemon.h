@@ -58,8 +58,12 @@ signals:
     void newVersionAvailable(QVersionNumber version);
 #endif
 
+private slots:
+    void handleConfigChanged();
+
 private:
     FlameshotDaemon();
+    ~FlameshotDaemon() override;
     void quitIfIdle();
     void attachPin(const QPixmap& pixmap, QRect geometry);
     void attachScreenshotToClipboard(const QPixmap& pixmap);
@@ -70,7 +74,8 @@ private:
                                const QString& notification);
 
     void initTrayIcon();
-    void enableTrayIcon(bool enable);
+    void createTrayIcon();
+    void destroyTrayIcon();
 
 #if !(defined(Q_OS_MACOS) || defined(Q_OS_WIN))
     static QDBusMessage createMethodCall(const QString& method);
@@ -84,6 +89,10 @@ private:
     QList<QWidget*> m_widgets;
     TrayIcon* m_trayIcon;
 
+#if defined(Q_OS_WIN)
+    GlobalShortcutFilter* m_globalShortcutFilter;
+#endif
+
 #if !defined(DISABLE_UPDATE_CHECKER)
     QString m_appLatestUrl;
     QString m_appLatestVersion;
@@ -92,6 +101,7 @@ private:
 #endif
 
     static FlameshotDaemon* m_instance;
+    static bool m_instanceCreated;
 
 #if !(defined(Q_OS_MACOS) || defined(Q_OS_WIN))
     friend class FlameshotDBusAdapter;

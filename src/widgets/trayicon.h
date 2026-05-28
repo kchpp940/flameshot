@@ -8,8 +8,8 @@ class TrayIcon : public QSystemTrayIcon
 {
     Q_OBJECT
 public:
-    TrayIcon(QObject* parent = nullptr);
-    virtual ~TrayIcon();
+    explicit TrayIcon(QObject* parent = nullptr);
+    ~TrayIcon() override;
 
 #if !defined(DISABLE_UPDATE_CHECKER)
     QAction* appUpdates();

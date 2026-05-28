@@ -47,7 +47,7 @@ bool AbstractPathTool::showMousePreview() const
 
 QRect AbstractPathTool::mousePreviewRect(const CaptureContext& context) const
 {
-    QRect rect(0, 0, context.toolState.toolSize + 2, context.toolState.toolSize + 2);
+    QRect rect(0, 0, context.toolSize + 2, context.toolSize + 2);
     rect.moveCenter(context.mousePos);
     return rect;
 }

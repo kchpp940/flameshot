@@ -80,6 +80,9 @@ public slots:
                        QRect& selection,
                        const CaptureRequest& req);
 
+private slots:
+    void updateGlobalShortcuts();
+
 private:
     Flameshot();
     bool resolveAnyConfigErrors();
