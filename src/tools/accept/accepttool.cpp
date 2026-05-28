@@ -50,7 +50,8 @@ void AcceptTool::pressed(CaptureContext& context)
 {
     emit requestAction(REQ_CAPTURE_DONE_OK);
     if (context.request.tasks() & CaptureRequest::PIN) {
-        QRect geometry = context.toGlobalLogical(context.selection);
+        QRect geometry = context.selection;
+        geometry.moveTopLeft(geometry.topLeft() + context.widgetOffset);
         context.request.addTask(CaptureRequest::PIN);
     }
     emit requestAction(REQ_CLOSE_GUI);

@@ -4,7 +4,6 @@
 #pragma once
 
 #include "core/capturerequest.h"
-#include "utils/capturegeometry.h"
 
 #include <QPainter>
 #include <QPixmap>
@@ -13,35 +12,27 @@
 
 struct CaptureContext
 {
+    // screenshot with modifications
     QPixmap screenshot;
+    // unmodified screenshot
     QPixmap origScreenshot;
-
-    CaptureGeometry geometry;
-
+    // Selection area
     QRect selection;
+    // Selected tool color
     QColor color;
+    // Path where the content has to be saved
     QString savePath;
+    // Offset of the capture widget based on the system's screen (top-left)
+    QPoint widgetOffset;
+    // Mouse position inside the widget
     QPoint mousePos;
+    // Size of the active tool
     int toolSize;
+    // Current circle count
     int circleCount;
+    // Mode of the capture widget
     bool fullscreen;
     CaptureRequest request = CaptureRequest::GRAPHICAL_MODE;
 
     QPixmap selectedScreenshotArea() const;
-
-    qreal devicePixelRatio() const
-    {
-        return geometry.isValid() ? geometry.devicePixelRatio
-                                  : screenshot.devicePixelRatio();
-    }
-
-    QPoint toGlobalLogical(const QPoint& localLogical) const;
-    QPoint toLocalLogical(const QPoint& globalLogical) const;
-    QPoint toPhysical(const QPoint& localLogical) const;
-    QPoint toLocalLogicalFromPhysical(const QPoint& physical) const;
-
-    QRect toGlobalLogical(const QRect& localLogical) const;
-    QRect toLocalLogical(const QRect& globalLogical) const;
-    QRect toPhysical(const QRect& localLogical) const;
-    QRect toLocalLogicalFromPhysical(const QRect& physical) const;
 };

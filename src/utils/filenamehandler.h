@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "savepathintent.h"
 #include <QObject>
 
 class FileNameHandler : public QObject
@@ -14,7 +15,14 @@ public:
     QString parsedPattern();
     QString parseFilename(const QString& name);
 
-    QString properScreenshotPath(QString filename,
+    using SaveIntent = ::SavePathIntent;
+
+    static QString resolveSavePath(const QString& input = QString(),
+                                   SaveIntent intent = SaveIntent::INTENT_DEFAULT_CONFIG);
+
+    static QString absoluteSaveDir(const QString& path = QString());
+
+    QString properScreenshotPath(QString path,
                                  const QString& format = QString());
 
     static const int MAX_CHARACTERS = 70;

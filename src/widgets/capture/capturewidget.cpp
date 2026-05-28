@@ -108,6 +108,7 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
     QScreen* selectedScreen = nullptr;
 
 #if (defined(Q_OS_WIN) || defined(Q_OS_MACOS))
+    // Top left of the whole set of screens
     QPoint topLeft(0, 0);
 #endif
     if (fullScreen) {
@@ -118,28 +119,30 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
         } else {
             preSelectedMonitor = -1;
         }
-        CaptureResult captureResult =
+        m_context.screenshot =
           grabber.grabEntireDesktop(ok, preSelectedMonitor);
         if (!ok) {
+            // Error already logged in ScreenGrabber
             this->close();
         }
-        m_context.screenshot = captureResult.pixmap;
         m_context.origScreenshot = m_context.screenshot;
-        m_context.geometry = captureResult.geometry;
 
-        selectedScreen = m_context.geometry.screen;
+        selectedScreen = grabber.getSelectedScreen();
 
 #if defined(Q_OS_WIN)
 #if !defined(FLAMESHOT_DEBUG_CAPTURE)
         setWindowFlags(Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
-                       Qt::SubWindow
+                       Qt::SubWindow // Hides the taskbar icon
         );
 #endif
+        // Position the window at the selected screen's position
+        // (or the topLeft of all screens if no specific screen was selected)
         if (selectedScreen) {
             move(selectedScreen->geometry().topLeft());
         } else {
             for (QScreen* const screen : QGuiApplication::screens()) {
                 QPoint topLeftScreen = screen->geometry().topLeft();
+
                 if (topLeftScreen.x() < topLeft.x()) {
                     topLeft.setX(topLeftScreen.x());
                 }
@@ -149,7 +152,13 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
             }
             move(topLeft);
         }
-        resize(m_context.geometry.widgetSize());
+        // On Windows, account for DPR when sizing the window
+        QSize windowSize = pixmap().size();
+        if (pixmap().devicePixelRatio() > 1.0) {
+            windowSize = QSize(pixmap().width() / pixmap().devicePixelRatio(),
+                               pixmap().height() / pixmap().devicePixelRatio());
+        }
+        resize(windowSize);
 
         if (selectedScreen != nullptr && windowHandle()) {
             windowHandle()->setScreen(selectedScreen);
@@ -161,27 +170,30 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
         }
         QScreen* currentScreen = QGuiAppCurrentScreen().currentScreen();
         move(currentScreen->geometry().x(), currentScreen->geometry().y());
-        resize(m_context.geometry.widgetSize());
+        resize(currentScreen->size());
 // LINUX
 #else
+// Call cmake with -DFLAMESHOT_DEBUG_CAPTURE=ON to enable easier debugging
 #if !defined(FLAMESHOT_DEBUG_CAPTURE)
         if (DesktopInfo().waylandDetected()) {
             setWindowFlags(Qt::BypassWindowManagerHint |
                            Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
                            Qt::Tool);
         } else {
+            // Note: Qt::BypassWindowManagerHint is removed to fix x11 gnome
+            // crash. It's needed on Cosmic
             setWindowFlags(Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
                            Qt::Tool);
         }
 #endif
 
+        // Always display on the selected screen (not spanning entire desktop)
         if (selectedScreen == nullptr) {
             selectedScreen = QGuiApplication::primaryScreen();
-            m_context.geometry = CaptureGeometry::fromScreen(selectedScreen);
         }
         QRect screenGeom = selectedScreen->geometry();
         move(screenGeom.topLeft());
-        resize(m_context.geometry.widgetSize());
+        resize(screenGeom.size());
 
         if (selectedScreen != nullptr && windowHandle()) {
             windowHandle()->setScreen(selectedScreen);
@@ -191,13 +203,22 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
 
     QVector<QRect> areas;
     if (m_context.fullscreen) {
-        areas.append(m_context.geometry.normalizedScreenRect());
+        // Always display on a single screen, normalized to (0, 0)
+        QScreen* screenForAreas = selectedScreen;
+        if (!screenForAreas) {
+            screenForAreas = QGuiAppCurrentScreen().currentScreen();
+        }
+        if (!screenForAreas) {
+            screenForAreas = QGuiApplication::primaryScreen();
+        }
+        QRect r = screenForAreas ? screenForAreas->geometry() : QRect();
+        r.moveTo(0, 0);
+        areas.append(r);
     } else {
         areas.append(rect());
     }
 
     m_buttonHandler = new ButtonHandler(this);
-    m_buttonHandler->setCaptureGeometry(m_context.geometry);
     m_buttonHandler->updateScreenRegions(areas);
     m_buttonHandler->hide();
 
@@ -292,9 +313,15 @@ CaptureWidget::~CaptureWidget()
     }
 #endif
     if (m_captureDone) {
-        QRect lastRegion = m_context.toPhysical(m_selection->geometry());
+        auto lastRegion = m_selection->geometry();
+        const qreal scale = m_context.screenshot.devicePixelRatio();
+        lastRegion.setTop(lastRegion.top() * scale);
+        lastRegion.setBottom(lastRegion.bottom() * scale);
+        lastRegion.setLeft(lastRegion.left() * scale);
+        lastRegion.setRight(lastRegion.right() * scale);
         setLastRegion(lastRegion);
-        QRect geometry = m_context.toGlobalLogical(m_context.selection);
+        QRect geometry(m_context.selection);
+        geometry.setTopLeft(geometry.topLeft() + m_context.widgetOffset);
         Flameshot::instance()->exportCapture(
           pixmap(), geometry, m_context.request);
     } else {
@@ -656,16 +683,16 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
     painter.drawPixmap(0, 0, m_context.screenshot);
     if (m_selection && m_xywhDisplay) {
         const QRect& selection = m_selection->geometry().normalized();
-        const QRect physicalSelection = m_context.toPhysical(selection);
+        const qreal scale = m_context.screenshot.devicePixelRatio();
         QRect xybox;
         QFontMetrics fm = painter.fontMetrics();
 
         QString xy =
           QString("%1x%2+%3+%4")
-            .arg(QString::number(physicalSelection.width()),
-                 QString::number(physicalSelection.height()),
-                 QString::number(physicalSelection.left()),
-                 QString::number(physicalSelection.top()));
+            .arg(QString::number(static_cast<int>(selection.width() * scale)),
+                 QString::number(static_cast<int>(selection.height() * scale)),
+                 QString::number(static_cast<int>(selection.left() * scale)),
+                 QString::number(static_cast<int>(selection.top() * scale)));
 
         xybox = fm.boundingRect(xy);
         // the small numbers here are just margins so the text doesn't
@@ -720,17 +747,18 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
         painter.setPen(uicolor);
         painter.setBrush(QBrush(uicolor));
 
-        auto topLeft = mapToGlobal(m_context.selection.topLeft());
+        const auto scale{ m_context.screenshot.devicePixelRatio() };
+        auto topLeft = mapToGlobal(m_context.selection.topLeft() / scale);
         topLeft.rx() -= topLeft.x() % m_gridSize;
         topLeft.ry() -= topLeft.y() % m_gridSize;
         topLeft = mapFromGlobal(topLeft);
 
-        const auto step{ m_gridSize };
-        const auto radius{ m_context.devicePixelRatio() };
+        const auto step{ m_gridSize / scale };
+        const auto radius{ 1 * scale };
 
-        for (int y = topLeft.y(); y < m_context.selection.bottom();
+        for (int y = topLeft.y(); y < m_context.selection.bottom() / scale;
              y += step) {
-            for (int x = topLeft.x(); x < m_context.selection.right();
+            for (int x = topLeft.x(); x < m_context.selection.right() / scale;
                  x += step) {
                 painter.drawEllipse(x, y, radius, radius);
             }
@@ -1144,6 +1172,7 @@ void CaptureWidget::wheelEvent(QWheelEvent* e)
 void CaptureWidget::resizeEvent(QResizeEvent* e)
 {
     QWidget::resizeEvent(e);
+    m_context.widgetOffset = mapToGlobal(QPoint(0, 0));
     if (!m_context.fullscreen) {
         m_panel->setFixedHeight(height());
         m_buttonHandler->updateScreenRegions(rect());
@@ -1153,6 +1182,7 @@ void CaptureWidget::resizeEvent(QResizeEvent* e)
 void CaptureWidget::moveEvent(QMoveEvent* e)
 {
     QWidget::moveEvent(e);
+    m_context.widgetOffset = mapToGlobal(QPoint(0, 0));
 }
 
 void CaptureWidget::changeEvent(QEvent* e)
@@ -1168,6 +1198,7 @@ void CaptureWidget::changeEvent(QEvent* e)
 void CaptureWidget::initContext(bool fullscreen, const CaptureRequest& req)
 {
     m_context.color = m_config.drawColor();
+    m_context.widgetOffset = mapToGlobal(QPoint(0, 0));
     m_context.mousePos = mapFromGlobal(QCursor::pos());
     m_context.toolSize = m_config.drawThickness();
     m_context.fullscreen = fullscreen;
@@ -1315,7 +1346,7 @@ void CaptureWidget::initSelection()
     connect(m_selection, &SelectionWidget::geometryChanged, this, [this]() {
         QRect constrainedToCaptureArea =
           m_selection->geometry().intersected(rect());
-        m_context.selection = constrainedToCaptureArea;
+        m_context.selection = extendedRect(constrainedToCaptureArea);
 
         m_buttonHandler->hide();
         updateCursor();
@@ -1342,12 +1373,16 @@ void CaptureWidget::initSelection()
         }
     });
     if (!initialSelection.isNull()) {
-        initialSelection = m_context.toLocalLogicalFromPhysical(initialSelection);
+        const qreal scale = m_context.screenshot.devicePixelRatio();
+        initialSelection.setTop(initialSelection.top() / scale);
+        initialSelection.setBottom(initialSelection.bottom() / scale);
+        initialSelection.setLeft(initialSelection.left() / scale);
+        initialSelection.setRight(initialSelection.right() / scale);
     }
     m_selection->setGeometry(initialSelection);
     m_selection->setVisible(!initialSelection.isNull());
     if (!initialSelection.isNull()) {
-        m_context.selection = m_selection->geometry();
+        m_context.selection = extendedRect(m_selection->geometry());
         emit m_selection->geometrySettled();
     }
 }
@@ -1699,7 +1734,7 @@ void CaptureWidget::updateSizeIndicator()
         showxywh();
     }
     if (m_sizeIndButton) {
-        const QRect& selection = physicalSelection();
+        const QRect& selection = extendedSelection();
         m_sizeIndButton->setText(
           QStringLiteral("%1\n%2").arg(selection.width(), selection.height()));
     }
@@ -1861,6 +1896,8 @@ QPoint CaptureWidget::snapToGrid(const QPoint& point) const
 {
     QPoint snapPoint = mapToGlobal(point);
 
+    const auto scale{ m_context.screenshot.devicePixelRatio() };
+
     snapPoint.setX((qRound(snapPoint.x() / double(m_gridSize)) * m_gridSize));
     snapPoint.setY((qRound(snapPoint.y() / double(m_gridSize)) * m_gridSize));
 
@@ -1989,18 +2026,22 @@ void CaptureWidget::cancel()
     emit m_selection->geometrySettled();
 }
 
-QRect CaptureWidget::physicalSelection() const
+QRect CaptureWidget::extendedSelection() const
 {
     if (m_selection == nullptr) {
         return {};
     }
     QRect r = m_selection->geometry();
-    return logicalToPhysicalRect(r);
+    return extendedRect(r);
 }
 
-QRect CaptureWidget::logicalToPhysicalRect(const QRect& r) const
+QRect CaptureWidget::extendedRect(const QRect& r) const
 {
-    return m_context.toPhysical(r);
+    auto devicePixelRatio = m_context.screenshot.devicePixelRatio();
+    return { static_cast<int>(r.left() * devicePixelRatio),
+             static_cast<int>(r.top() * devicePixelRatio),
+             static_cast<int>(r.width() * devicePixelRatio),
+             static_cast<int>(r.height() * devicePixelRatio) };
 }
 
 QRect CaptureWidget::paddedUpdateRect(const QRect& r) const

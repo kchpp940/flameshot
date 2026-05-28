@@ -159,29 +159,26 @@ void ScreenGrabber::freeDesktopPortal(bool& ok, QPixmap& res)
 QPixmap ScreenGrabber::selectMonitorAndCrop(const QPixmap& fullScreenshot,
                                             bool& ok)
 {
-    return selectMonitorAndCropCaptureResult(fullScreenshot, ok).pixmap;
-}
-
-CaptureResult ScreenGrabber::selectMonitorAndCropCaptureResult(
-  const QPixmap& fullScreenshot,
-  bool& ok)
-{
     ok = true;
 #if defined(Q_OS_MACOS)
+    // Avoid showing additional top-level monitor selection UI on macOS
+    // Only screenshot the monitor where the tray activated the screenshot
     return cropToMonitor(fullScreenshot, 0);
 #else
+    // If there's only one monitor, skip selection
     const QList<QScreen*> screens = QGuiApplication::screens();
     if (screens.size() == 1) {
         return cropToMonitor(fullScreenshot, 0);
     }
 
+    // Capture Active Monitor: auto-select monitor under cursor
     if (ConfigHandler().captureActiveMonitor()) {
         if (m_info.waylandDetected()) {
             AbstractLogger::error()
               << tr("Capture Active Monitor is not supported on Wayland due to "
                     "Wayland security model.");
             ok = false;
-            return CaptureResult();
+            return QPixmap();
         }
 
         QGuiAppCurrentScreen screenFinder;
@@ -191,6 +188,7 @@ CaptureResult ScreenGrabber::selectMonitorAndCropCaptureResult(
             m_selectedMonitor = monitorIndex;
             return cropToMonitor(fullScreenshot, monitorIndex);
         }
+        // Fall through to manual selection if screen lookup fails
     }
 
     if (m_monitorSelectionActive) {
@@ -198,7 +196,7 @@ CaptureResult ScreenGrabber::selectMonitorAndCropCaptureResult(
           << tr("Screenshot already in progress, please wait for the current "
                 "screenshot to complete");
         ok = false;
-        return CaptureResult();
+        return QPixmap();
     }
 
     m_monitorSelectionActive = true;
@@ -206,6 +204,7 @@ CaptureResult ScreenGrabber::selectMonitorAndCropCaptureResult(
     m_userCancelled = false;
     QWidget* container = createMonitorPreviews(fullScreenshot);
 
+    // Wait for user to select a monitor
     QEventLoop loop;
     m_monitorSelectionLoop = &loop;
     loop.exec();
@@ -221,17 +220,12 @@ CaptureResult ScreenGrabber::selectMonitorAndCropCaptureResult(
         if (m_userCancelled) {
             AbstractLogger::info() << tr("Screenshot cancelled");
         }
-        CaptureResult result;
-        result.pixmap = fullScreenshot;
-        result.geometry = CaptureGeometry::fromPixmap(
-          QGuiApplication::primaryScreen(), fullScreenshot);
-        return result;
+        return fullScreenshot;
     }
 #endif
 }
 
-CaptureResult ScreenGrabber::grabEntireDesktop(bool& ok,
-                                               int preSelectedMonitor)
+QPixmap ScreenGrabber::grabEntireDesktop(bool& ok, int preSelectedMonitor)
 {
     ok = true;
     int wid = 0;
@@ -242,17 +236,13 @@ CaptureResult ScreenGrabber::grabEntireDesktop(bool& ok,
     if (!currentScreen) {
         AbstractLogger::error() << tr("Unable to get current screen");
         ok = false;
-        return CaptureResult();
+        return QPixmap();
     }
     const QRect geom = currentScreen->geometry();
     screenshot = currentScreen->grabWindow(
       wid, geom.x(), geom.y(), geom.width(), geom.height());
     screenshot.setDevicePixelRatio(currentScreen->devicePixelRatio());
-
-    CaptureResult result;
-    result.pixmap = screenshot;
-    result.geometry = CaptureGeometry::fromPixmap(currentScreen, screenshot);
-    return result;
+    return screenshot;
 
 #elif defined(Q_OS_LINUX)
     if (!m_info.waylandDetected() && ConfigHandler().useX11LegacyScreenshot()) {
@@ -264,19 +254,20 @@ CaptureResult ScreenGrabber::grabEntireDesktop(bool& ok,
         ok = !screenshot.isNull();
         if (!ok) {
             AbstractLogger::error() << tr("Unable to capture screen");
-            return CaptureResult();
+            return QPixmap();
         }
     } else {
         freeDesktopPortal(ok, screenshot);
         if (!ok) {
             AbstractLogger::error() << tr("Unable to capture screen");
-            return CaptureResult();
+            return QPixmap();
         }
     }
 #elif defined(Q_OS_WIN)
     screenshot = windowsScreenshot(wid);
 #endif
 
+    // If monitor was pre-selected skip UI and crop directly
     if (preSelectedMonitor >= 0) {
         const QList<QScreen*> screens = QGuiApplication::screens();
         if (preSelectedMonitor < screens.size()) {
@@ -285,7 +276,7 @@ CaptureResult ScreenGrabber::grabEntireDesktop(bool& ok,
         }
     }
 
-    return selectMonitorAndCropCaptureResult(screenshot, ok);
+    return selectMonitorAndCrop(screenshot, ok);
 }
 
 QPixmap ScreenGrabber::grabFullDesktop(bool& ok)
@@ -357,8 +348,7 @@ QPixmap ScreenGrabber::grabScreen(QScreen* screen, bool& ok)
     const QList<QScreen*> screens = QGuiApplication::screens();
     int screenIndex = screens.indexOf(screen);
 
-    CaptureResult result = grabEntireDesktop(ok, screenIndex);
-    p = result.pixmap;
+    p = grabEntireDesktop(ok, screenIndex);
 #else
     ok = true;
     return screen->grabWindow(
@@ -437,8 +427,8 @@ QWidget* ScreenGrabber::createMonitorPreviews(const QPixmap& fullScreenshot)
     for (int i : sortedIndices) {
         QScreen* screen = screens[i];
 
-        CaptureResult cropped = cropToMonitor(fullScreenshot, i);
-        QPixmap thumbnail = cropped.pixmap.scaled(
+        QPixmap cropped = cropToMonitor(fullScreenshot, i);
+        QPixmap thumbnail = cropped.scaled(
           400, 250, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         thumbnail.setDevicePixelRatio(1.0);
 
@@ -486,23 +476,19 @@ bool ScreenGrabber::eventFilter(QObject* obj, QEvent* event)
     return QObject::eventFilter(obj, event);
 }
 
-CaptureResult ScreenGrabber::cropToMonitor(const QPixmap& fullScreenshot,
+QPixmap ScreenGrabber::cropToMonitor(const QPixmap& fullScreenshot,
                                      int monitorIndex)
 {
     const QList<QScreen*> screens = QGuiApplication::screens();
-    CaptureResult result;
-
     if (monitorIndex >= screens.size()) {
-        result.pixmap = fullScreenshot;
-        result.geometry = CaptureGeometry::fromPixmap(
-          QGuiApplication::primaryScreen(), fullScreenshot);
-        return result;
+        return fullScreenshot;
     }
 
     QScreen* targetScreen = screens[monitorIndex];
     QRect targetGeometry = targetScreen->geometry();
     qreal targetDpr = targetScreen->devicePixelRatio();
 
+    // Calculate total logical dimensions and minimum coordinates
     int minX = 0, minY = 0;
     int maxX = 0, maxY = 0;
 
@@ -517,18 +503,39 @@ CaptureResult ScreenGrabber::cropToMonitor(const QPixmap& fullScreenshot,
     int totalLogicalWidth = maxX - minX;
     int totalLogicalHeight = maxY - minY;
 
+#ifdef FLAMESHOT_DEBUG_CAPTURE
+    qDebug() << tr("Total logical dimensions: %1x%2 (min: %3,%4)")
+                  .arg(totalLogicalWidth)
+                  .arg(totalLogicalHeight)
+                  .arg(minX)
+                  .arg(minY);
+    qDebug() << tr("Screenshot dimensions: %1x%2")
+                  .arg(fullScreenshot.width())
+                  .arg(fullScreenshot.height());
+#endif
+
     int cropX, cropY, cropWidth, cropHeight;
 
 #if defined(Q_OS_LINUX)
+    // Linux (both X11 and Wayland via freedesktop portal):
+    // Use logical coordinate-based cropping since portal returns full
+    // desktop
     qreal screenshotScaleX = (qreal)fullScreenshot.width() / totalLogicalWidth;
     qreal screenshotScaleY =
       (qreal)fullScreenshot.height() / totalLogicalHeight;
+
+#ifdef FLAMESHOT_DEBUG_CAPTURE
+    qDebug() << tr("Screenshot scale factors: X=%1 Y=%2")
+                  .arg(screenshotScaleX)
+                  .arg(screenshotScaleY);
+#endif
 
     cropX = qRound((targetGeometry.x() - minX) * screenshotScaleX);
     cropY = qRound((targetGeometry.y() - minY) * screenshotScaleY);
     cropWidth = qRound(targetGeometry.width() * screenshotScaleX);
     cropHeight = qRound(targetGeometry.height() * screenshotScaleY);
 #else
+    // Windows: Calculate physical pixel positions for mixed DPI
     cropX = 0;
     cropY = 0;
 
@@ -536,10 +543,12 @@ CaptureResult ScreenGrabber::cropToMonitor(const QPixmap& fullScreenshot,
         QRect geom = screen->geometry();
         qreal dpr = screen->devicePixelRatio();
 
+        // Sum physical widths of screens completely to the left
         if (geom.x() + geom.width() <= targetGeometry.x()) {
             cropX += qRound(geom.width() * dpr);
         }
 
+        // Sum physical heights of screens completely above
         if (geom.y() + geom.height() <= targetGeometry.y()) {
             cropY += qRound(geom.height() * dpr);
         }
@@ -547,14 +556,19 @@ CaptureResult ScreenGrabber::cropToMonitor(const QPixmap& fullScreenshot,
 
     cropWidth = qRound(targetGeometry.width() * targetDpr);
     cropHeight = qRound(targetGeometry.height() * targetDpr);
+
+#ifdef FLAMESHOT_DEBUG_CAPTURE
+    qDebug() << tr("Calculated crop position for mixed DPI: X=%1 Y=%2")
+                  .arg(cropX)
+                  .arg(cropY);
+#endif
 #endif
 
     QRect cropRect(cropX, cropY, cropWidth, cropHeight);
 
 #ifdef FLAMESHOT_DEBUG_CAPTURE
-    qDebug() << tr("cropToMonitor: screen %1 (%2) logical %3x%4+%5+%6 DPR %7")
-                  .arg(monitorIndex)
-                  .arg(targetScreen->name())
+    qDebug() << tr("Screen %1: %2").arg(monitorIndex).arg(targetScreen->name());
+    qDebug() << tr("  Logical geometry: %1x%2+%3+%4 DPR: %5")
                   .arg(targetGeometry.width())
                   .arg(targetGeometry.height())
                   .arg(targetGeometry.x())
@@ -567,49 +581,38 @@ CaptureResult ScreenGrabber::cropToMonitor(const QPixmap& fullScreenshot,
                   .arg(cropRect.y());
 #endif
 
+    // Ensure crop rect is within bounds
     cropRect = cropRect.intersected(
       QRect(0, 0, fullScreenshot.width(), fullScreenshot.height()));
 
     if (cropRect.isEmpty()) {
         AbstractLogger::warning()
           << tr("Crop rect is empty, returning full screenshot");
-        result.pixmap = fullScreenshot;
-        result.geometry = CaptureGeometry::fromPixmap(targetScreen, fullScreenshot);
-        return result;
+        return fullScreenshot;
     }
 
     QPixmap cropped = fullScreenshot.copy(cropRect);
 
 #if defined(Q_OS_LINUX)
+    // Linux: May need rescaling if scale factors don't match
     if (qAbs(screenshotScaleX - targetDpr) > 0.01) {
         int targetPhysicalWidth = qRound(targetGeometry.width() * targetDpr);
         int targetPhysicalHeight = qRound(targetGeometry.height() * targetDpr);
-        AbstractLogger::info()
-          << tr("Recropping screenshot for mixed-DPI: scale %1 vs target DPR %2, "
-                "resizing %3x%4 -> %5x%6")
-               .arg(screenshotScaleX)
-               .arg(targetDpr)
-               .arg(cropped.width())
-               .arg(cropped.height())
-               .arg(targetPhysicalWidth)
-               .arg(targetPhysicalHeight);
         cropped = cropped.scaled(targetPhysicalWidth,
                                  targetPhysicalHeight,
                                  Qt::IgnoreAspectRatio,
                                  Qt::SmoothTransformation);
+#ifdef FLAMESHOT_DEBUG_CAPTURE
+        qDebug() << tr("Scaling screenshot to: %1 %2")
+                      .arg(targetPhysicalWidth)
+                      .arg(targetPhysicalHeight);
+#endif
     }
 #endif
+    // Cropped region should be at target monitor's native DPR
     cropped.setDevicePixelRatio(targetDpr);
 
-    result.pixmap = cropped;
-    result.geometry = CaptureGeometry::fromPixmap(targetScreen, cropped);
-
-    if (!result.geometry.isConsistent()) {
-        AbstractLogger::warning()
-          << result.geometry.inconsistencyReport();
-    }
-
-    return result;
+    return cropped;
 }
 
 QPixmap ScreenGrabber::windowsScreenshot(int wid)

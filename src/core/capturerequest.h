@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "utils/savepathintent.h"
 #include <QPixmap>
 #include <QString>
 #include <QVariant>
@@ -46,8 +47,11 @@ public:
 
     void addTask(ExportTask task);
     void removeTask(ExportTask task);
-    void addSaveTask(const QString& path = QString());
+    void addSaveTask(const QString& path = QString(),
+                     SavePathIntent intent = INTENT_DEFAULT_CONFIG);
     void addPinTask(const QRect& pinWindowGeometry);
+
+    SavePathIntent saveIntent() const;
     void setInitialSelection(const QRect& selection);
     void setSelectedMonitor(int monitorIndex);
     int selectedMonitor() const;
@@ -58,6 +62,7 @@ private:
     uint m_delay;
     QString m_path;
     ExportTask m_tasks;
+    SavePathIntent m_saveIntent;
     QVariant m_data;
     QRect m_pinWindowGeometry, m_initialSelection;
     int m_selectedMonitor;

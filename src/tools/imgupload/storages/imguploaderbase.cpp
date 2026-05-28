@@ -185,7 +185,8 @@ void ImgUploaderBase::deleteCurrentImage()
 
 void ImgUploaderBase::saveScreenshotToFilesystem()
 {
-    if (!saveToFilesystemGUI(m_pixmap)) {
+    QString savedPath = saveToFilesystemGUI(m_pixmap);
+    if (savedPath.isEmpty()) {
         m_notification->showMessage(
           tr("Unable to save the screenshot to disk."));
         return;

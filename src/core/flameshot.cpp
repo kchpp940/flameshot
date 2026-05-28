@@ -47,6 +47,7 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 #include "core/qguiappcurrentscreen.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/filenamehandler.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
 #include "widgets/capture/capturewidget.h"
@@ -192,10 +193,9 @@ void Flameshot::screen(CaptureRequest req, const int screenNumber)
 
     if (screenNumber < 0) {
         ScreenGrabber grabber;
-        CaptureResult result = grabber.grabEntireDesktop(ok);
-        p = result.pixmap;
+        p = grabber.grabEntireDesktop(ok);
         if (ok) {
-            QScreen* selectedScreen = result.geometry.screen;
+            QScreen* selectedScreen = grabber.getSelectedScreen();
             if (selectedScreen) {
                 geometry = ScreenGrabber().screenGeometry(selectedScreen);
             } else {
@@ -363,9 +363,9 @@ void Flameshot::showDockIcon(QWidget* w)
 
 void Flameshot::openSavePath()
 {
-    QString savePath = ConfigHandler().savePath();
-    if (!savePath.isEmpty()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(savePath));
+    QString saveDir = FileNameHandler::absoluteSaveDir();
+    if (!saveDir.isEmpty()) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(saveDir));
     }
 }
 
@@ -472,10 +472,10 @@ void Flameshot::exportCapture(const QPixmap& capture,
     }
 
     if (tasks & CR::SAVE) {
-        if (req.path().isEmpty()) {
+        if (req.saveIntent() == CR::INTENT_DEFAULT_CONFIG && req.path().isEmpty()) {
             saveToFilesystemGUI(capture);
         } else {
-            saveToFilesystem(capture, path);
+            saveToFilesystem(capture, path, req.saveIntent());
         }
     }
 

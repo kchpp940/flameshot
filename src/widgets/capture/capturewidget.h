@@ -13,7 +13,6 @@
 
 #include "tools/capturecontext.h"
 #include "tools/capturetool.h"
-#include "utils/capturegeometry.h"
 #include "utils/confighandler.h"
 #include "widgets/capture/buttonhandler.h"
 #include "widgets/capture/capturetoolbutton.h"
@@ -144,8 +143,8 @@ private:
 
     void setToolSize(int size);
 
-    QRect physicalSelection() const;
-    QRect logicalToPhysicalRect(const QRect& r) const;
+    QRect extendedSelection() const;
+    QRect extendedRect(const QRect& r) const;
     QRect paddedUpdateRect(const QRect& r) const;
     void drawErrorMessage(const QString& msg, QPainter* painter);
     void drawInactiveRegion(QPainter* painter);
@@ -162,6 +161,7 @@ private:
     ////////////////////////////////////////
     // Class members
 
+    // Context information
     CaptureContext m_context;
 
     // Main ui color

@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "utils/capturegeometry.h"
 #include "utils/desktopinfo.h"
 
 #include <QEvent>
@@ -15,20 +14,12 @@
 class QEventLoop;
 class QWidget;
 
-struct CaptureResult
-{
-    QPixmap pixmap;
-    CaptureGeometry geometry;
-
-    bool isNull() const { return pixmap.isNull(); }
-};
-
 class ScreenGrabber : public QObject
 {
     Q_OBJECT
 public:
     explicit ScreenGrabber(QObject* parent = nullptr);
-    CaptureResult grabEntireDesktop(bool& ok, int preSelectedMonitor = -1);
+    QPixmap grabEntireDesktop(bool& ok, int preSelectedMonitor = -1);
     QPixmap grabFullDesktop(bool& ok);
     QRect screenGeometry(QScreen* screen);
     QPixmap grabScreen(QScreen* screenNumber, bool& ok);
@@ -38,7 +29,6 @@ public:
     int getSelectedMonitor() const { return m_selectedMonitor; }
     QScreen* getSelectedScreen() const;
     QPixmap selectMonitorAndCrop(const QPixmap& fullScreenshot, bool& ok);
-    CaptureResult selectMonitorAndCropCaptureResult(const QPixmap& fullScreenshot, bool& ok);
 
 protected:
     bool eventFilter(QObject* obj, QEvent* event) override;
@@ -46,7 +36,7 @@ protected:
 private:
     void adjustDevicePixelRatio(QPixmap& pixmap);
     QWidget* createMonitorPreviews(const QPixmap& fullScreenshot);
-    CaptureResult cropToMonitor(const QPixmap& fullScreenshot, int monitorIndex);
+    QPixmap cropToMonitor(const QPixmap& fullScreenshot, int monitorIndex);
     QPixmap windowsScreenshot(int wid);
     QPixmap x11LegacyScreenshot();
 

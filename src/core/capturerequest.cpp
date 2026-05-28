@@ -18,6 +18,7 @@ CaptureRequest::CaptureRequest(CaptureRequest::CaptureMode mode,
   : m_mode(mode)
   , m_delay(delay)
   , m_tasks(tasks)
+  , m_saveIntent(INTENT_DEFAULT_CONFIG)
   , m_data(std::move(data))
   , m_selectedMonitor(-1)
   , m_hasSelectedMonitor(false)
@@ -73,10 +74,16 @@ void CaptureRequest::removeTask(ExportTask task)
     ((int&)m_tasks) &= ~task;
 }
 
-void CaptureRequest::addSaveTask(const QString& path)
+void CaptureRequest::addSaveTask(const QString& path, SavePathIntent intent)
 {
     m_tasks |= SAVE;
     m_path = path;
+    m_saveIntent = intent;
+}
+
+CaptureRequest::SavePathIntent CaptureRequest::saveIntent() const
+{
+    return m_saveIntent;
 }
 
 void CaptureRequest::addPinTask(const QRect& pinWindowGeometry)

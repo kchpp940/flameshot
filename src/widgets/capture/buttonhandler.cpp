@@ -74,7 +74,8 @@ void ButtonHandler::updatePosition(const QRect& selection)
     if (vecLength == 0) {
         return;
     }
-    m_selection = intersectWithAreas(clampSelectionToGeometry(selection));
+    // Copy of the selection area for internal modifications
+    m_selection = intersectWithAreas(selection);
     updateBlockedSides();
     ensureSelectionMinimumSize();
     // Indicates the actual button to be moved
@@ -391,18 +392,4 @@ void ButtonHandler::updateScreenRegions(const QVector<QRect>& rects)
 void ButtonHandler::updateScreenRegions(const QRect& rect)
 {
     m_screenRegions = { rect };
-}
-
-void ButtonHandler::setCaptureGeometry(const CaptureGeometry& geo)
-{
-    m_captureGeometry = geo;
-}
-
-QRect ButtonHandler::clampSelectionToGeometry(const QRect& selection) const
-{
-    if (!m_captureGeometry.isValid()) {
-        return selection;
-    }
-    QRect bounds = m_captureGeometry.normalizedScreenRect();
-    return selection.intersected(bounds);
 }

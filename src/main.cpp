@@ -306,6 +306,14 @@ int main(int argc, char* argv[])
     CommandOption filenameOption({ "f", "filename" },
                                  QObject::tr("Set the filename pattern"),
                                  QStringLiteral("pattern"));
+    CommandOption saveFilenameOption(
+      "save-filename",
+      QObject::tr("Full filename to save to (including extension)"),
+      QStringLiteral("filename"));
+    CommandOption saveTemplateOption(
+      "save-template",
+      QObject::tr("Filename template to save to (without extension)"),
+      QStringLiteral("template"));
     CommandOption acceptOnSelectOption(
       { "s", "accept-on-select" },
       QObject::tr("Accept capture as soon as a selection is made"));
@@ -420,6 +428,8 @@ int main(int argc, char* argv[])
     auto helpOption = parser.addHelpOption();
     auto versionOption = parser.addVersionOption();
     parser.AddOptions({ pathOption,
+                        saveFilenameOption,
+                        saveTemplateOption,
                         clipboardOption,
                         delayOption,
                         regionOption,
@@ -433,13 +443,20 @@ int main(int argc, char* argv[])
                         editOption,
                         clipboardOption,
                         pathOption,
+                        saveFilenameOption,
+                        saveTemplateOption,
                         delayOption,
                         regionOption,
                         rawImageOption,
                         pinOption },
                       screenArgument);
     parser.AddOptions(
-      { pathOption, clipboardOption, delayOption, rawImageOption },
+      { pathOption,
+        saveFilenameOption,
+        saveTemplateOption,
+        clipboardOption,
+        delayOption,
+        rawImageOption },
       fullArgument);
     parser.AddOptions({ autostartOption,
                         notificationOption,
@@ -453,6 +470,25 @@ int main(int argc, char* argv[])
     // Parse
     if (!parser.parse(qApp->arguments())) {
         goto finish;
+    }
+
+    // Validate save path arguments are mutually exclusive
+    {
+        int savePathArgCount = 0;
+        if (parser.isSet(pathOption))
+            savePathArgCount++;
+        if (parser.isSet(saveFilenameOption))
+            savePathArgCount++;
+        if (parser.isSet(saveTemplateOption))
+            savePathArgCount++;
+        if (savePathArgCount > 1) {
+            AbstractLogger::error()
+              << QObject::tr(
+                   "Error: --path, --save-filename, and --save-template are "
+                   "mutually exclusive.\n")
+              << QObject::tr("See flameshot --help.\n");
+            exit(1);
+        }
     }
 
     // PROCESS DATA
@@ -483,8 +519,19 @@ int main(int argc, char* argv[])
 
         // Option values
         QString path = parser.value(pathOption);
+        QString saveFilename = parser.value(saveFilenameOption);
+        QString saveTemplate = parser.value(saveTemplateOption);
+        SavePathIntent saveIntent = INTENT_DEFAULT_CONFIG;
+        QString savePath;
         if (!path.isEmpty()) {
-            path = QDir(path).absolutePath();
+            savePath = QDir(path).absolutePath();
+            saveIntent = INTENT_DIRECTORY;
+        } else if (!saveFilename.isEmpty()) {
+            savePath = QFileInfo(saveFilename).absoluteFilePath();
+            saveIntent = INTENT_FILENAME;
+        } else if (!saveTemplate.isEmpty()) {
+            savePath = QFileInfo(saveTemplate).absoluteFilePath();
+            saveIntent = INTENT_TEMPLATE;
         }
         int delay = parser.value(delayOption).toInt();
         QString region = parser.value(regionOption);
@@ -507,8 +554,8 @@ int main(int argc, char* argv[])
         if (raw) {
             req.addTask(CaptureRequest::PRINT_RAW);
         }
-        if (!path.isEmpty()) {
-            req.addSaveTask(path);
+        if (!savePath.isEmpty()) {
+            req.addSaveTask(savePath, saveIntent);
         }
         if (printGeometry) {
             req.addTask(CaptureRequest::PRINT_GEOMETRY);
@@ -518,9 +565,9 @@ int main(int argc, char* argv[])
         }
         if (acceptOnSelect) {
             req.addTask(CaptureRequest::ACCEPT_ON_SELECT);
-            if (!clipboard && !raw && path.isEmpty() && !printGeometry &&
+            if (!clipboard && !raw && savePath.isEmpty() && !printGeometry &&
                 !pin) {
-                req.addSaveTask();
+                req.addSaveTask(QString(), CaptureRequest::INTENT_DEFAULT_CONFIG);
             }
         }
         int guiExitCode = requestCaptureAndWait(req);
@@ -531,8 +578,19 @@ int main(int argc, char* argv[])
 
         // Option values
         QString path = parser.value(pathOption);
+        QString saveFilename = parser.value(saveFilenameOption);
+        QString saveTemplate = parser.value(saveTemplateOption);
+        SavePathIntent saveIntent = INTENT_DEFAULT_CONFIG;
+        QString savePath;
         if (!path.isEmpty()) {
-            path = QDir(path).absolutePath();
+            savePath = QDir(path).absolutePath();
+            saveIntent = INTENT_DIRECTORY;
+        } else if (!saveFilename.isEmpty()) {
+            savePath = QFileInfo(saveFilename).absoluteFilePath();
+            saveIntent = INTENT_FILENAME;
+        } else if (!saveTemplate.isEmpty()) {
+            savePath = QFileInfo(saveTemplate).absoluteFilePath();
+            saveIntent = INTENT_TEMPLATE;
         }
         int delay = parser.value(delayOption).toInt();
         bool clipboard = parser.isSet(clipboardOption);
@@ -542,14 +600,14 @@ int main(int argc, char* argv[])
         if (clipboard) {
             req.addTask(CaptureRequest::COPY);
         }
-        if (!path.isEmpty()) {
-            req.addSaveTask(path);
+        if (!savePath.isEmpty()) {
+            req.addSaveTask(savePath, saveIntent);
         }
         if (raw) {
             req.addTask(CaptureRequest::PRINT_RAW);
         }
-        if (!clipboard && path.isEmpty() && !raw) {
-            req.addSaveTask();
+        if (!clipboard && savePath.isEmpty() && !raw) {
+            req.addSaveTask(QString(), CaptureRequest::INTENT_DEFAULT_CONFIG);
         }
         {
             int fullExitCode = requestCaptureAndWait(req);
@@ -564,8 +622,19 @@ int main(int argc, char* argv[])
         int screenNumber =
           numberStr.startsWith(QLatin1String("-")) ? -1 : numberStr.toInt();
         QString path = parser.value(pathOption);
+        QString saveFilename = parser.value(saveFilenameOption);
+        QString saveTemplate = parser.value(saveTemplateOption);
+        SavePathIntent saveIntent = INTENT_DEFAULT_CONFIG;
+        QString savePath;
         if (!path.isEmpty()) {
-            path = QDir(path).absolutePath();
+            savePath = QDir(path).absolutePath();
+            saveIntent = INTENT_DIRECTORY;
+        } else if (!saveFilename.isEmpty()) {
+            savePath = QFileInfo(saveFilename).absoluteFilePath();
+            saveIntent = INTENT_FILENAME;
+        } else if (!saveTemplate.isEmpty()) {
+            savePath = QFileInfo(saveTemplate).absoluteFilePath();
+            saveIntent = INTENT_TEMPLATE;
         }
         int delay = parser.value(delayOption).toInt();
         QString region = parser.value(regionOption);
@@ -598,15 +667,15 @@ int main(int argc, char* argv[])
         if (raw) {
             req.addTask(CaptureRequest::PRINT_RAW);
         }
-        if (!path.isEmpty()) {
-            req.addSaveTask(path);
+        if (!savePath.isEmpty()) {
+            req.addSaveTask(savePath, saveIntent);
         }
         if (pin) {
             req.addTask(CaptureRequest::PIN);
         }
 
-        if (!edit && !clipboard && !raw && path.isEmpty() && !pin) {
-            req.addSaveTask();
+        if (!edit && !clipboard && !raw && savePath.isEmpty() && !pin) {
+            req.addSaveTask(QString(), CaptureRequest::INTENT_DEFAULT_CONFIG);
         }
 
         {

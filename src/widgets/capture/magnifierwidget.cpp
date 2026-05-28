@@ -21,10 +21,10 @@ MagnifierWidget::MagnifierWidget(const QPixmap& p,
   , m_screenshot(p)
   , m_square(isSquare)
 {
-    m_devicePixelRatio = p.devicePixelRatio();
     setFixedSize(parent->width(), parent->height());
     setAttribute(Qt::WA_TransparentForMouseEvents);
     m_color.setAlpha(130);
+    // add padding for circular magnifier
     QImage padded(p.width() + 2 * m_magPixels,
                   p.height() + 2 * m_magPixels,
                   QImage::Format_ARGB32);
@@ -32,7 +32,6 @@ MagnifierWidget::MagnifierWidget(const QPixmap& p,
     QPainter painter(&padded);
     painter.drawPixmap(m_magPixels, m_magPixels, p);
     m_paddedScreenshot.convertFromImage(padded);
-    m_paddedScreenshot.setDevicePixelRatio(m_devicePixelRatio);
 }
 void MagnifierWidget::paintEvent(QPaintEvent*)
 {
@@ -51,11 +50,11 @@ void MagnifierWidget::drawMagnifierCircle(QPainter& painter)
 {
     auto relativeCursor = QCursor::pos();
     auto translated = QWidget::mapFromGlobal(relativeCursor);
-    auto x = translated.x();
-    auto y = translated.y();
+    auto x = translated.x() + m_magPixels;
+    auto y = translated.y() + m_magPixels;
 
-    int magX = static_cast<int>((x - m_magPixels) * m_devicePixelRatio);
-    int magY = static_cast<int>((y - m_magPixels) * m_devicePixelRatio);
+    int magX = static_cast<int>(x * m_devicePixelRatio - m_magPixels);
+    int magY = static_cast<int>(y * m_devicePixelRatio - m_magPixels);
     QRectF magniRect(magX, magY, m_pixels, m_pixels);
 
     qreal drawPosX = x + m_magOffset + m_pixels * magZoom / 2;
