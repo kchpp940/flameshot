@@ -91,12 +91,23 @@ private slots:
     void xywhTick();
     void onDisplayGridChanged(bool display);
     void onGridSizeChanged(int size);
+    void groupSelectedObjects();
+    void ungroupSelectedObject();
+    void toggleLayerLock(int layer);
+    void toggleLayerVisibility(int layer);
 
     void startColorGrab();
 
 public:
     void removeToolObject(int index = -1);
+    void removeToolObjects(const QList<int>& indices);
     void showxywh();
+
+    LayerMetadata layerMetadata(int index) const;
+    int layerGroupId(int index) const;
+    bool isLayerLocked(int index) const;
+    bool isLayerHidden(int index) const;
+    QList<int> expandToAllGroupMembers(const QList<int>& indices) const;
 
 protected:
     void paintEvent(QPaintEvent* paintEvent) override;

@@ -4,7 +4,6 @@
 #include "capturelauncher.h"
 #include "./ui_capturelauncher.h"
 #include "config/cacheutils.h"
-#include "core/capturerequest.h"
 #include "core/flameshot.h"
 #include "core/qguiappcurrentscreen.h"
 #include "utils/globalvalues.h"
@@ -162,10 +161,6 @@ void CaptureLauncher::startCapture()
     CaptureRequest req(
       mode, additionalDelayToHideUI + delaySeconds * secondsToMilliseconds);
 
-    if (mode == CaptureRequest::FULLSCREEN_MODE) {
-        req.addTask(CaptureRequest::SAVE);
-    }
-
     if (mode == CaptureRequest::CaptureMode::GRAPHICAL_MODE) {
         req.setInitialSelection(QRect(ui->screenshotX->text().toInt(),
                                       ui->screenshotY->text().toInt(),
@@ -213,12 +208,19 @@ void CaptureLauncher::disconnectCaptureSlots() const
                &CaptureLauncher::onCaptureFailed);
 }
 
-void CaptureLauncher::onCaptureTaken(QPixmap const& /*screenshot*/)
+void CaptureLauncher::onCaptureTaken(QPixmap const& screenshot)
 {
     // MacOS specific, more details in the function disconnectCaptureSlots()
     disconnectCaptureSlots();
     m_countdownTimer->stop();
     ui->countdownLabel->setVisible(false);
+
+    auto mode = static_cast<CaptureRequest::CaptureMode>(
+      ui->captureType->currentData().toInt());
+
+    if (mode == CaptureRequest::FULLSCREEN_MODE) {
+        saveToFilesystemGUI(screenshot);
+    }
     ui->launchButton->setEnabled(true);
 }
 

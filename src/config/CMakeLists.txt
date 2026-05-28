@@ -1,7 +1,6 @@
 target_sources(
   flameshot
-  PRIVATE actionspipelinewidget.cpp
-          buttonlistview.cpp
+  PRIVATE buttonlistview.cpp
           cacheutils.cpp
           clickablelabel.cpp
           colorpickereditmode.cpp

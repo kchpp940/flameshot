@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "flameshot.h"
-#include "core/actionpipeline.h"
 #include "core/flameshotdaemon.h"
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
 #include "qhotkey.h"
@@ -451,40 +450,76 @@ void Flameshot::exportCapture(const QPixmap& capture,
                               QRect& selection,
                               const CaptureRequest& req)
 {
-    ActionExecutor* executor = new ActionExecutor(this);
-
-    ActionContext context;
-    context.setPixmap(capture);
-    context.setSelection(selection);
-    context.setRequestedSavePath(req.path());
-    executor->setContext(context);
-
-    connect(executor, &ActionExecutor::captureTaken,
-            this, &Flameshot::captureTaken);
-    connect(executor, &ActionExecutor::planFinished,
-            executor, &QObject::deleteLater);
-    connect(executor, &ActionExecutor::planCancelled,
-            executor, &QObject::deleteLater);
-
     using CR = CaptureRequest;
-    int tasks = req.tasks();
+    int tasks = req.tasks(), mode = req.captureMode();
+    QString path = req.path();
 
-    if (tasks == CR::NO_TASK) {
-        ActionPlan plan = ActionPlan::fromConfig();
-        executor->setPlan(plan);
-    } else {
-        ActionPlan plan = ActionPlan::fromCaptureRequest(req);
-
-        ActionPlan configPlan = ActionPlan::fromConfig();
-        const Action* notifyAction = configPlan.findAction(CaptureAction::SHOW_NOTIFICATION);
-        if (notifyAction && notifyAction->enabled()) {
-            plan.addAction(*notifyAction);
-        }
-
-        executor->setPlan(plan);
+    if (tasks & CR::PRINT_GEOMETRY) {
+        QTextStream(stdout)
+          << selection.width() << "x" << selection.height() << "+"
+          << selection.x() << "+" << selection.y() << "\n";
     }
 
-    executor->execute();
+    if (tasks & CR::PRINT_RAW) {
+        QByteArray byteArray;
+        QBuffer buffer(&byteArray);
+        capture.save(&buffer, "PNG");
+        if (QFile file; file.open(stdout, QIODevice::WriteOnly)) {
+            file.write(byteArray);
+            file.close();
+        }
+    }
+
+    if (tasks & CR::SAVE) {
+        if (req.path().isEmpty()) {
+            saveToFilesystemGUI(capture);
+        } else {
+            saveToFilesystem(capture, path);
+        }
+    }
+
+    if (tasks & CR::COPY) {
+        FlameshotDaemon::copyToClipboard(capture);
+    }
+
+    if (tasks & CR::PIN) {
+        FlameshotDaemon::createPin(capture, selection);
+        if (mode == CR::SCREEN_MODE || mode == CR::FULLSCREEN_MODE) {
+            AbstractLogger::info()
+              << QObject::tr("Full screen screenshot pinned to screen");
+        }
+    }
+
+#ifdef ENABLE_IMGUR
+    if (tasks & CR::UPLOAD) {
+        if (!ConfigHandler().uploadWithoutConfirmation()) {
+            auto* dialog = new ImgUploadDialog();
+            if (dialog->exec() == QDialog::Rejected) {
+                return;
+            }
+        }
+
+        ImgUploaderBase* widget = ImgUploaderManager().uploader(capture);
+        widget->show();
+        widget->activateWindow();
+        // NOTE: lambda can't capture 'this' because it might be destroyed later
+        CR::ExportTask tasks = tasks;
+        QObject::connect(
+          widget, &ImgUploaderBase::uploadOk, [=, this](const QUrl& url) {
+              if (ConfigHandler().copyURLAfterUpload()) {
+                  if (!(tasks & CR::COPY)) {
+                      FlameshotDaemon::copyToClipboard(
+                        url.toString(), tr("URL copied to clipboard."));
+                  }
+                  widget->showPostUploadDialog();
+              }
+          });
+    }
+#endif
+
+    if (!(tasks & CR::UPLOAD)) {
+        emit captureTaken(capture);
+    }
 }
 
 void Flameshot::setExternalWidget(bool b)

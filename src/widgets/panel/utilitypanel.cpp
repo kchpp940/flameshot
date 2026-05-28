@@ -25,6 +25,10 @@ UtilityPanel::UtilityPanel(CaptureWidget* captureWidget)
   , m_buttonDelete(nullptr)
   , m_buttonMoveUp(nullptr)
   , m_buttonMoveDown(nullptr)
+  , m_buttonGroup(nullptr)
+  , m_buttonUngroup(nullptr)
+  , m_buttonLock(nullptr)
+  , m_buttonVisibility(nullptr)
 {
     initInternalPanel();
     setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -143,10 +147,11 @@ void UtilityPanel::initInternalPanel()
     m_internalPanel->hide();
 
     m_captureTools = new QListWidget(this);
+    m_captureTools->setSelectionMode(QAbstractItemView::MultiSelection);
     connect(m_captureTools,
-            &QListWidget::currentRowChanged,
+            &QListWidget::itemSelectionChanged,
             this,
-            &UtilityPanel::onCurrentRowChanged);
+            &UtilityPanel::onSelectionChanged);
 
     auto* layersButtons = new QHBoxLayout();
     m_layersLayout->addLayout(layersButtons);
@@ -172,10 +177,38 @@ void UtilityPanel::initInternalPanel()
     m_buttonMoveDown->setMinimumWidth(m_buttonMoveDown->height());
     m_buttonMoveDown->setDisabled(true);
 
+    m_buttonGroup = new QPushButton(this);
+    m_buttonGroup->setIcon(QIcon(coloredIconPath + "folder.svg"));
+    m_buttonGroup->setToolTip(tr("Group selected objects"));
+    m_buttonGroup->setMinimumWidth(m_buttonGroup->height());
+    m_buttonGroup->setDisabled(true);
+
+    m_buttonUngroup = new QPushButton(this);
+    m_buttonUngroup->setIcon(QIcon(coloredIconPath + "circle.svg"));
+    m_buttonUngroup->setToolTip(tr("Ungroup selected group"));
+    m_buttonUngroup->setMinimumWidth(m_buttonUngroup->height());
+    m_buttonUngroup->setDisabled(true);
+
+    m_buttonLock = new QPushButton(this);
+    m_buttonLock->setIcon(QIcon(coloredIconPath + "circle.svg"));
+    m_buttonLock->setToolTip(tr("Lock/Unlock selected layer"));
+    m_buttonLock->setMinimumWidth(m_buttonLock->height());
+    m_buttonLock->setDisabled(true);
+
+    m_buttonVisibility = new QPushButton(this);
+    m_buttonVisibility->setIcon(QIcon(coloredIconPath + "circle.svg"));
+    m_buttonVisibility->setToolTip(tr("Show/Hide selected layer"));
+    m_buttonVisibility->setMinimumWidth(m_buttonVisibility->height());
+    m_buttonVisibility->setDisabled(true);
+
     layersButtons->addWidget(m_buttonDelete);
     layersButtons->addWidget(m_buttonMoveUp);
     layersButtons->addWidget(m_buttonMoveDown);
     layersButtons->addStretch();
+    layersButtons->addWidget(m_buttonGroup);
+    layersButtons->addWidget(m_buttonUngroup);
+    layersButtons->addWidget(m_buttonLock);
+    layersButtons->addWidget(m_buttonVisibility);
 
     connect(m_buttonDelete,
             &QPushButton::clicked,
@@ -192,6 +225,26 @@ void UtilityPanel::initInternalPanel()
             this,
             &UtilityPanel::slotDownClicked);
 
+    connect(m_buttonGroup,
+            &QPushButton::clicked,
+            this,
+            &UtilityPanel::slotGroupClicked);
+
+    connect(m_buttonUngroup,
+            &QPushButton::clicked,
+            this,
+            &UtilityPanel::slotUngroupClicked);
+
+    connect(m_buttonLock,
+            &QPushButton::clicked,
+            this,
+            &UtilityPanel::slotLockClicked);
+
+    connect(m_buttonVisibility,
+            &QPushButton::clicked,
+            this,
+            &UtilityPanel::slotVisibilityClicked);
+
     // Bottom
     auto* closeButton = new QPushButton(this);
     closeButton->setText(tr("Close"));
@@ -202,17 +255,43 @@ void UtilityPanel::initInternalPanel()
 void UtilityPanel::fillCaptureTools(
   const QList<QPointer<CaptureTool>>& captureToolObjects)
 {
-    int currentSelection = m_captureTools->currentRow();
+    QList<int> selectedIndices;
+    for (QListWidgetItem* item : m_captureTools->selectedItems()) {
+        selectedIndices.append(m_captureTools->row(item));
+    }
+
     m_captureTools->clear();
     m_captureTools->addItem(tr("<Empty>"));
 
-    for (auto toolItem : captureToolObjects) {
+    for (int i = 0; i < captureToolObjects.size(); ++i) {
+        auto toolItem = captureToolObjects[i];
+        QString displayText = toolItem->info();
+
+        if (m_captureWidget) {
+            int groupId = m_captureWidget->layerGroupId(i);
+            if (groupId != -1) {
+                displayText = QString("[G%1] %2").arg(groupId).arg(displayText);
+            }
+            if (m_captureWidget->isLayerLocked(i)) {
+                displayText += " 🔒";
+            }
+            if (m_captureWidget->isLayerHidden(i)) {
+                displayText += " 👁️‍🗨️";
+            }
+        }
+
         auto* item = new QListWidgetItem(
-          toolItem->icon(QColor(Qt::white), false), toolItem->info());
+          toolItem->icon(QColor(Qt::white), false), displayText);
+        if (m_captureWidget && m_captureWidget->isLayerHidden(i)) {
+            item->setForeground(QColor(Qt::gray));
+        }
         m_captureTools->addItem(item);
     }
-    if (currentSelection >= 0 && currentSelection < m_captureTools->count()) {
-        m_captureTools->setCurrentRow(currentSelection);
+
+    for (int idx : selectedIndices) {
+        if (idx >= 0 && idx < m_captureTools->count()) {
+            m_captureTools->item(idx)->setSelected(true);
+        }
     }
 }
 
@@ -222,18 +301,60 @@ void UtilityPanel::setActiveLayer(int index)
     m_captureTools->setCurrentRow(index + 1);
 }
 
+void UtilityPanel::selectLayers(const QList<int>& indices)
+{
+    m_captureTools->clearSelection();
+    for (int idx : indices) {
+        int row = idx + 1;
+        if (row >= 0 && row < m_captureTools->count()) {
+            m_captureTools->item(row)->setSelected(true);
+        }
+    }
+}
+
 int UtilityPanel::activeLayerIndex()
 {
     return m_captureTools->currentRow() >= 0 ? m_captureTools->currentRow() - 1
                                              : -1;
 }
 
-void UtilityPanel::onCurrentRowChanged(int currentRow)
+QList<int> UtilityPanel::selectedLayers() const
 {
-    m_buttonDelete->setDisabled(currentRow <= 0);
-    m_buttonMoveDown->setDisabled(currentRow == 0 ||
+    QList<int> layers;
+    for (QListWidgetItem* item : m_captureTools->selectedItems()) {
+        int row = m_captureTools->row(item);
+        if (row > 0) {
+            layers.append(row - 1);
+        }
+    }
+    return layers;
+}
+
+void UtilityPanel::onSelectionChanged()
+{
+    QList<int> selected = selectedLayers();
+    int currentRow = m_captureTools->currentRow();
+    bool hasSelection = !selected.isEmpty();
+    bool hasSingleSelection = selected.size() == 1;
+
+    bool hasGroupedSelection = false;
+    if (hasSelection && m_captureWidget) {
+        for (int idx : selected) {
+            if (m_captureWidget->layerGroupId(idx) != -1) {
+                hasGroupedSelection = true;
+                break;
+            }
+        }
+    }
+
+    m_buttonDelete->setDisabled(!hasSelection);
+    m_buttonMoveDown->setDisabled(!hasSingleSelection || currentRow == 0 ||
                                   currentRow + 1 == m_captureTools->count());
-    m_buttonMoveUp->setDisabled(currentRow <= 1);
+    m_buttonMoveUp->setDisabled(!hasSingleSelection || currentRow <= 1);
+    m_buttonGroup->setDisabled(selected.size() < 2);
+    m_buttonUngroup->setDisabled(!hasGroupedSelection);
+    m_buttonLock->setDisabled(!hasSingleSelection);
+    m_buttonVisibility->setDisabled(!hasSingleSelection);
 
     emit layerChanged(activeLayerIndex());
 }
@@ -259,19 +380,54 @@ void UtilityPanel::slotDownClicked(bool clicked)
 void UtilityPanel::slotButtonDelete(bool clicked)
 {
     Q_UNUSED(clicked)
-    int currentRow = m_captureTools->currentRow();
-    if (currentRow > 0) {
-        m_captureWidget->removeToolObject(currentRow);
-        if (currentRow >= m_captureTools->count()) {
-            currentRow = m_captureTools->count() - 1;
-        }
-    } else {
-        currentRow = 0;
+    QList<int> selected = selectedLayers();
+    if (selected.isEmpty()) {
+        return;
     }
-    m_captureTools->setCurrentRow(currentRow);
+
+    QList<int> indicesToRemove;
+    if (m_captureWidget) {
+        indicesToRemove = m_captureWidget->expandToAllGroupMembers(selected);
+    } else {
+        indicesToRemove = selected;
+    }
+
+    m_captureWidget->removeToolObjects(indicesToRemove);
+
+    int currentRow = m_captureTools->currentRow();
+    if (currentRow >= m_captureTools->count()) {
+        currentRow = m_captureTools->count() - 1;
+    }
+    if (currentRow > 0) {
+        m_captureTools->setCurrentRow(currentRow);
+    }
 }
 
 bool UtilityPanel::isVisible() const
 {
     return !m_internalPanel->isHidden();
+}
+
+void UtilityPanel::slotGroupClicked(bool clicked)
+{
+    Q_UNUSED(clicked);
+    emit groupClicked();
+}
+
+void UtilityPanel::slotUngroupClicked(bool clicked)
+{
+    Q_UNUSED(clicked);
+    emit ungroupClicked();
+}
+
+void UtilityPanel::slotLockClicked(bool clicked)
+{
+    Q_UNUSED(clicked);
+    emit lockClicked(activeLayerIndex());
+}
+
+void UtilityPanel::slotVisibilityClicked(bool clicked)
+{
+    Q_UNUSED(clicked);
+    emit visibilityClicked(activeLayerIndex());
 }

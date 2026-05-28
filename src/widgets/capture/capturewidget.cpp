@@ -39,6 +39,8 @@
 #include <QShortcut>
 #include <QWindow>
 
+#include <algorithm>
+
 #if !defined(DISABLE_UPDATE_CHECKER)
 #include "widgets/updatenotificationwidget.h"
 #endif
@@ -865,8 +867,26 @@ int CaptureWidget::selectToolItemAtPos(const QPoint& pos)
         if (!toolItem ||
             (toolItem && !toolItem->boundingRect().contains(pos))) {
             activeLayerIndex = m_captureToolObjects.find(pos, size());
+            if (activeLayerIndex >= 0) {
+                int groupId = m_captureToolObjects.groupIdForLayer(activeLayerIndex);
+                if (groupId != -1) {
+                    if (m_captureToolObjects.isGroupHidden(groupId)) {
+                        activeLayerIndex = -1;
+                    } else {
+                        QList<int> groupLayers = m_captureToolObjects.layersInGroup(groupId);
+                        m_panel->selectLayers(groupLayers);
+                        if (!groupLayers.isEmpty()) {
+                            activeLayerIndex = groupLayers.last();
+                            m_panel->setActiveLayer(activeLayerIndex);
+                        }
+                    }
+                } else {
+                    m_panel->setActiveLayer(activeLayerIndex);
+                }
+            } else {
+                m_panel->setActiveLayer(-1);
+            }
             int oldToolSize = m_context.toolSize;
-            m_panel->setActiveLayer(activeLayerIndex);
             drawObjectSelection();
             if (oldToolSize != m_context.toolSize) {
                 emit toolSizeChanged(m_context.toolSize);
@@ -974,35 +994,58 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
 
     // The rest assumes that left mouse button is clicked
     if (!m_activeButton && m_panel->activeLayerIndex() >= 0) {
-        // Move existing object
-        if (!m_startMove) {
-            // Check for the minimal offset to start moving an object
-            if (m_startMovePos.isNull()) {
-                m_startMovePos = e->pos();
-            }
-            if ((e->pos() - m_startMovePos).manhattanLength() >
-                MOUSE_DISTANCE_TO_START_MOVING) {
-                m_startMove = true;
-            }
+        int activeIdx = m_panel->activeLayerIndex();
+        int groupId = m_captureToolObjects.groupIdForLayer(activeIdx);
+        bool canMove = true;
+
+        if (groupId != -1) {
+            canMove = !m_captureToolObjects.isGroupLocked(groupId);
+        } else {
+            canMove = !m_captureToolObjects.isLayerLocked(activeIdx);
         }
-        if (m_startMove) {
-            QPointer<CaptureTool> activeTool =
-              m_captureToolObjects.at(m_panel->activeLayerIndex());
-            if (m_activeToolOffsetToMouseOnStart.isNull()) {
-                setCursor(Qt::ClosedHandCursor);
-                m_activeToolOffsetToMouseOnStart =
-                  e->pos() - *activeTool->pos();
+
+        if (canMove) {
+            QPointer<CaptureTool> activeTool = m_captureToolObjects.at(activeIdx);
+
+            if (!activeTool.isNull()) {
+                if (!m_startMove) {
+                    if (m_startMovePos.isNull()) {
+                        m_startMovePos = e->pos();
+                    }
+                    if ((e->pos() - m_startMovePos).manhattanLength() >
+                        MOUSE_DISTANCE_TO_START_MOVING) {
+                        m_startMove = true;
+                    }
+                }
+                if (m_startMove) {
+                    if (m_activeToolOffsetToMouseOnStart.isNull()) {
+                        setCursor(Qt::ClosedHandCursor);
+                        m_activeToolOffsetToMouseOnStart =
+                          e->pos() - *activeTool->pos();
+                    }
+                    if (!m_activeToolIsMoved) {
+                        m_captureToolObjectsBackup = m_captureToolObjects;
+                    }
+                    m_activeToolIsMoved = true;
+
+                    QPoint targetPos =
+                      e->pos() - m_activeToolOffsetToMouseOnStart;
+                    QPoint offset = targetPos - *activeTool->pos();
+
+                    QRect updateRect;
+                    if (groupId != -1) {
+                        updateRect =
+                          m_captureToolObjects.groupBoundingRect(groupId);
+                        m_captureToolObjects.moveGroup(groupId, offset);
+                    } else {
+                        updateRect = activeTool->boundingRect();
+                        activeTool->move(targetPos);
+                    }
+
+                    update(paddedUpdateRect(updateRect));
+                    drawToolsData();
+                }
             }
-            if (!m_activeToolIsMoved) {
-                // save state before movement for undo stack
-                m_captureToolObjectsBackup = m_captureToolObjects;
-            }
-            m_activeToolIsMoved = true;
-            // update the old region of the selection, margins are added to
-            // ensure selection outline is updated too
-            update(paddedUpdateRect(activeTool->boundingRect()));
-            activeTool->move(e->pos() - m_activeToolOffsetToMouseOnStart);
-            drawToolsData();
         }
     } else if (m_activeTool) {
         // drawing with a tool
@@ -1264,6 +1307,22 @@ void CaptureWidget::initPanel()
             &UtilityPanel::moveDownClicked,
             this,
             &CaptureWidget::onMoveCaptureToolDown);
+    connect(m_panel,
+            &UtilityPanel::groupClicked,
+            this,
+            &CaptureWidget::groupSelectedObjects);
+    connect(m_panel,
+            &UtilityPanel::ungroupClicked,
+            this,
+            &CaptureWidget::ungroupSelectedObject);
+    connect(m_panel,
+            &UtilityPanel::lockClicked,
+            this,
+            &CaptureWidget::toggleLayerLock);
+    connect(m_panel,
+            &UtilityPanel::visibilityClicked,
+            this,
+            &CaptureWidget::toggleLayerVisibility);
 
     m_sidePanel = new SidePanelWidget(&m_context.screenshot, this);
     connect(m_sidePanel,
@@ -1585,21 +1644,25 @@ void CaptureWidget::updateActiveLayer(int layer)
 
 void CaptureWidget::onMoveCaptureToolUp(int captureToolIndex)
 {
+    if (captureToolIndex <= 0 || captureToolIndex >= m_captureToolObjects.size()) {
+        return;
+    }
     m_captureToolObjectsBackup = m_captureToolObjects;
+    m_captureToolObjects.moveLayer(captureToolIndex, captureToolIndex - 1);
     pushObjectsStateToUndoStack();
-    auto tool = m_captureToolObjects.at(captureToolIndex);
-    m_captureToolObjects.removeAt(captureToolIndex);
-    m_captureToolObjects.insert(captureToolIndex - 1, tool);
+    drawToolsData();
     updateLayersPanel();
 }
 
 void CaptureWidget::onMoveCaptureToolDown(int captureToolIndex)
 {
+    if (captureToolIndex < 0 || captureToolIndex >= m_captureToolObjects.size() - 1) {
+        return;
+    }
     m_captureToolObjectsBackup = m_captureToolObjects;
+    m_captureToolObjects.moveLayer(captureToolIndex, captureToolIndex + 1);
     pushObjectsStateToUndoStack();
-    auto tool = m_captureToolObjects.at(captureToolIndex);
-    m_captureToolObjects.removeAt(captureToolIndex);
-    m_captureToolObjects.insert(captureToolIndex + 1, tool);
+    drawToolsData();
     updateLayersPanel();
 }
 
@@ -1642,6 +1705,47 @@ void CaptureWidget::removeToolObject(int index)
         drawToolsData();
         updateLayersPanel();
     }
+}
+
+void CaptureWidget::removeToolObjects(const QList<int>& indices)
+{
+    if (indices.isEmpty()) {
+        return;
+    }
+
+    QList<int> sortedIndices = indices;
+    std::sort(sortedIndices.begin(), sortedIndices.end(), std::greater<int>());
+
+    m_captureToolObjectsBackup = m_captureToolObjects;
+
+    for (int index : sortedIndices) {
+        if (index >= 0 && index < m_captureToolObjects.size()) {
+            const CaptureTool::Type currentToolType =
+              m_captureToolObjects.at(index)->type();
+            update(
+              paddedUpdateRect(m_captureToolObjects.at(index)->boundingRect()));
+            if (currentToolType == CaptureTool::TYPE_CIRCLECOUNT) {
+                int removedCircleCount =
+                  m_captureToolObjects.at(index)->count();
+                --m_context.circleCount;
+                for (int cnt = 0; cnt < m_captureToolObjects.size(); cnt++) {
+                    auto toolItem = m_captureToolObjects.at(cnt);
+                    if (toolItem->type() != CaptureTool::TYPE_CIRCLECOUNT) {
+                        continue;
+                    }
+                    auto circleTool = m_captureToolObjects.at(cnt);
+                    if (circleTool->count() >= removedCircleCount) {
+                        circleTool->setCount(circleTool->count() - 1);
+                    }
+                }
+            }
+            m_captureToolObjects.removeAt(index);
+        }
+    }
+
+    pushObjectsStateToUndoStack();
+    drawToolsData();
+    updateLayersPanel();
 }
 
 void CaptureWidget::initShortcuts()
@@ -1841,9 +1945,14 @@ void CaptureWidget::drawToolsData(bool drawSelection)
     // TODO refactor this for performance. The objects should not all be updated
     // at once every time
     QPixmap pixmapItem = m_context.origScreenshot;
-    for (const auto& toolItem : m_captureToolObjects.captureToolObjects()) {
-        processPixmapWithTool(&pixmapItem, toolItem);
-        update(paddedUpdateRect(toolItem->boundingRect()));
+    for (int i = 0; i < m_captureToolObjects.size(); ++i) {
+        if (!m_captureToolObjects.isLayerHidden(i)) {
+            auto toolItem = m_captureToolObjects.at(i);
+            if (!toolItem.isNull()) {
+                processPixmapWithTool(&pixmapItem, toolItem);
+                update(paddedUpdateRect(toolItem->boundingRect()));
+            }
+        }
     }
 
     m_context.screenshot = pixmapItem;
@@ -1854,17 +1963,44 @@ void CaptureWidget::drawToolsData(bool drawSelection)
 
 void CaptureWidget::drawObjectSelection()
 {
-    auto toolItem = activeToolObject();
-    if (toolItem && !toolItem->editMode()) {
-        QPainter painter(&m_context.screenshot);
-        toolItem->drawObjectSelection(painter);
-        // TODO move this elsewhere
-        if (m_context.toolSize != toolItem->size()) {
-            m_context.toolSize = toolItem->size();
+    int activeIdx = m_panel->activeLayerIndex();
+    if (activeIdx < 0) {
+        return;
+    }
+
+    int groupId = m_captureToolObjects.groupIdForLayer(activeIdx);
+    QPainter painter(&m_context.screenshot);
+
+    if (groupId != -1) {
+        QRect groupRect = m_captureToolObjects.groupBoundingRect(groupId);
+        if (!groupRect.isNull()) {
+            QPen orig_pen = painter.pen();
+            painter.setPen(QPen(Qt::black, 3));
+            painter.drawRect(groupRect);
+            painter.setPen(QPen(Qt::white, 1, Qt::DotLine));
+            painter.drawRect(groupRect);
+            painter.setPen(orig_pen);
         }
-        if (activeToolObject() && m_activeButton) {
-            uncheckActiveTool();
+        QList<int> groupLayers = m_captureToolObjects.layersInGroup(groupId);
+        if (!groupLayers.isEmpty()) {
+            auto lastTool = m_captureToolObjects.at(groupLayers.last());
+            if (!lastTool.isNull()) {
+                if (m_context.toolSize != lastTool->size()) {
+                    m_context.toolSize = lastTool->size();
+                }
+            }
         }
+    } else {
+        auto toolItem = m_captureToolObjects.at(activeIdx);
+        if (toolItem && !toolItem->editMode()) {
+            toolItem->drawObjectSelection(painter);
+            if (m_context.toolSize != toolItem->size()) {
+                m_context.toolSize = toolItem->size();
+            }
+        }
+    }
+    if (m_panel->activeLayerIndex() >= 0 && m_activeButton) {
+        uncheckActiveTool();
     }
 }
 
@@ -2082,4 +2218,108 @@ void CaptureWidget::drawInactiveRegion(QPainter* painter)
 
     painter->setClipRegion(grey);
     painter->drawRect(-1, -1, rect().width() + 1, rect().height() + 1);
+}
+
+void CaptureWidget::groupSelectedObjects()
+{
+    QList<int> selectedLayers = m_panel->selectedLayers();
+    if (selectedLayers.size() < 2) {
+        return;
+    }
+
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    m_captureToolObjects.createGroup(selectedLayers);
+    pushObjectsStateToUndoStack();
+    drawToolsData();
+    updateLayersPanel();
+}
+
+void CaptureWidget::ungroupSelectedObject()
+{
+    QList<int> selectedLayers = m_panel->selectedLayers();
+    if (selectedLayers.isEmpty()) {
+        return;
+    }
+
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    for (int idx : selectedLayers) {
+        int groupId = m_captureToolObjects.groupIdForLayer(idx);
+        if (groupId != -1) {
+            m_captureToolObjects.ungroup(groupId);
+        }
+    }
+    pushObjectsStateToUndoStack();
+    drawToolsData();
+    updateLayersPanel();
+}
+
+void CaptureWidget::toggleLayerLock(int layer)
+{
+    if (layer < 0 || layer >= m_captureToolObjects.size()) {
+        return;
+    }
+
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    int groupId = m_captureToolObjects.groupIdForLayer(layer);
+    if (groupId != -1) {
+        QList<int> layersInGroup = m_captureToolObjects.layersInGroup(groupId);
+        bool newLockedState = !m_captureToolObjects.isLayerLocked(layer);
+        for (int idx : layersInGroup) {
+            m_captureToolObjects.setLayerLocked(idx, newLockedState);
+        }
+    } else {
+        m_captureToolObjects.setLayerLocked(
+          layer, !m_captureToolObjects.isLayerLocked(layer));
+    }
+    pushObjectsStateToUndoStack();
+    drawToolsData();
+    updateLayersPanel();
+}
+
+void CaptureWidget::toggleLayerVisibility(int layer)
+{
+    if (layer < 0 || layer >= m_captureToolObjects.size()) {
+        return;
+    }
+
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    int groupId = m_captureToolObjects.groupIdForLayer(layer);
+    if (groupId != -1) {
+        QList<int> layersInGroup = m_captureToolObjects.layersInGroup(groupId);
+        bool newHiddenState = !m_captureToolObjects.isLayerHidden(layer);
+        for (int idx : layersInGroup) {
+            m_captureToolObjects.setLayerHidden(idx, newHiddenState);
+        }
+    } else {
+        m_captureToolObjects.setLayerHidden(
+          layer, !m_captureToolObjects.isLayerHidden(layer));
+    }
+    pushObjectsStateToUndoStack();
+    drawToolsData();
+    updateLayersPanel();
+}
+
+LayerMetadata CaptureWidget::layerMetadata(int index) const
+{
+    return m_captureToolObjects.metadata(index);
+}
+
+int CaptureWidget::layerGroupId(int index) const
+{
+    return m_captureToolObjects.groupIdForLayer(index);
+}
+
+bool CaptureWidget::isLayerLocked(int index) const
+{
+    return m_captureToolObjects.isLayerLocked(index);
+}
+
+bool CaptureWidget::isLayerHidden(int index) const
+{
+    return m_captureToolObjects.isLayerHidden(index);
+}
+
+QList<int> CaptureWidget::expandToAllGroupMembers(const QList<int>& indices) const
+{
+    return m_captureToolObjects.allLayersInGroups(indices);
 }
