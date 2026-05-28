@@ -57,6 +57,7 @@ public slots:
     void onColorChanged(const QColor& color) override;
     void onSizeChanged(int size) override;
     int size() const override { return m_size; };
+    QColor color() const override { return m_color; };
 
 private slots:
     void updateText(const QString& string);

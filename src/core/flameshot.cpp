@@ -47,7 +47,6 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 #include "core/qguiappcurrentscreen.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
-#include "utils/filenamehandler.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
 #include "widgets/capture/capturewidget.h"
@@ -363,9 +362,9 @@ void Flameshot::showDockIcon(QWidget* w)
 
 void Flameshot::openSavePath()
 {
-    QString saveDir = FileNameHandler::absoluteSaveDir();
-    if (!saveDir.isEmpty()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(saveDir));
+    QString savePath = ConfigHandler().savePath();
+    if (!savePath.isEmpty()) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(savePath));
     }
 }
 
@@ -472,10 +471,10 @@ void Flameshot::exportCapture(const QPixmap& capture,
     }
 
     if (tasks & CR::SAVE) {
-        if (req.saveIntent() == CR::INTENT_DEFAULT_CONFIG && req.path().isEmpty()) {
+        if (req.path().isEmpty()) {
             saveToFilesystemGUI(capture);
         } else {
-            saveToFilesystem(capture, path, req.saveIntent());
+            saveToFilesystem(capture, path);
         }
     }
 

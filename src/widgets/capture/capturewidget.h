@@ -143,6 +143,30 @@ private:
 
     void setToolSize(int size);
 
+    // Unified forward sync entry point - for user-initiated state changes.
+    // Updates the single source of truth (m_context.toolState), syncs
+    // template tools + selected object + sidebar, persists to config
+    // if persist is true.
+    void setToolState(const QColor& color,
+                      int toolSize,
+                      CaptureTool::Type toolType,
+                      bool persist = false,
+                      bool force = false);
+    void setToolStateColor(const QColor& color,
+                           bool persist = false,
+                           bool force = false);
+    void setToolStateSize(int toolSize,
+                          bool persist = false,
+                          bool force = false);
+    void setToolStateType(CaptureTool::Type toolType,
+                          bool force = false);
+
+    // Unified backward sync entry point - for reading state FROM a selected
+    // object INTO toolState. Syncs template tools + sidebar only; does NOT
+    // update selected object, does NOT persist to config.
+    void syncStateFromObject(const QColor& color,
+                             int toolSize);
+
     QRect extendedSelection() const;
     QRect extendedRect(const QRect& r) const;
     QRect paddedUpdateRect(const QRect& r) const;

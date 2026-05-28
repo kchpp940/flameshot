@@ -198,9 +198,28 @@ public slots:
     virtual void pressed(CaptureContext& context) = 0;
     // Called when the color is changed in the editor.
     virtual void onColorChanged(const QColor& c) = 0;
-    // Called when the size the tool size is changed by the user.
     virtual void onSizeChanged(int size) = 0;
     virtual int size() const { return -1; };
+    virtual QColor color() const { return {}; };
+
+    // Read/write the tool's visual state (color + thickness) as a unit.
+    // toolState() returns a ToolState with only color and toolSize filled;
+    // toolType is always set to NONE since it is not a per-object property.
+    // applyToolState() writes color and toolSize into the tool, replacing
+    // separate calls to onColorChanged/onSizeChanged.
+    virtual ToolState toolState() const
+    {
+        return { color(), size(), CaptureTool::NONE };
+    }
+    virtual void applyToolState(const ToolState& state)
+    {
+        if (state.color.isValid()) {
+            onColorChanged(state.color);
+        }
+        if (state.toolSize > 0) {
+            onSizeChanged(state.toolSize);
+        }
+    }
 
 private:
     unsigned int m_count;

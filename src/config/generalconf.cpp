@@ -3,7 +3,6 @@
 
 #include "generalconf.h"
 #include "utils/confighandler.h"
-#include "utils/filenamehandler.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -123,7 +122,7 @@ void GeneralConf::_updateComponents(bool allowEmptySavePath)
     m_undoLimit->setValue(config.undoLimit());
 
     if (allowEmptySavePath || !config.savePath().isEmpty()) {
-        m_savePath->setText(FileNameHandler::absoluteSaveDir());
+        m_savePath->setText(config.savePath());
     }
 
     m_showTray->setChecked(!config.disabledTrayIcon());
@@ -526,7 +525,7 @@ void GeneralConf::initSaveAfterCopy()
 
     auto* pathLayout = new QHBoxLayout();
 
-    QString path = FileNameHandler::absoluteSaveDir();
+    QString path = ConfigHandler().savePath();
     m_savePath = new QLineEdit(path, this);
     m_savePath->setDisabled(true);
     QString foreground = this->palette().windowText().color().name();
@@ -688,7 +687,7 @@ void GeneralConf::saveAfterCopyChanged(bool checked)
 
 void GeneralConf::changeSavePath()
 {
-    QString path = FileNameHandler::absoluteSaveDir();
+    QString path = ConfigHandler().savePath();
     path = chooseFolder(path);
     if (!path.isEmpty()) {
         m_savePath->setText(path);
@@ -734,9 +733,10 @@ void GeneralConf::initUploadWithoutConfirmation()
 
 const QString GeneralConf::chooseFolder(const QString& pathDefault)
 {
-    QString path = pathDefault;
-    if (path.isEmpty()) {
-        path = FileNameHandler::absoluteSaveDir();
+    QString path;
+    if (pathDefault.isEmpty()) {
+        path =
+          QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     }
     path = QFileDialog::getExistingDirectory(
       this,

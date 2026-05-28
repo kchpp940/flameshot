@@ -10,6 +10,23 @@
 #include <QPoint>
 #include <QRect>
 
+struct ToolState
+{
+    // Selected tool color (single source of truth)
+    QColor color;
+    // Size of the active tool (single source of truth)
+    int toolSize;
+    // Current tool type (CaptureTool::Type, stored as int to avoid circular include)
+    int toolType;
+
+    bool operator==(const ToolState& other) const {
+        return color == other.color && toolSize == other.toolSize && toolType == other.toolType;
+    }
+    bool operator!=(const ToolState& other) const {
+        return !(*this == other);
+    }
+};
+
 struct CaptureContext
 {
     // screenshot with modifications
@@ -18,16 +35,14 @@ struct CaptureContext
     QPixmap origScreenshot;
     // Selection area
     QRect selection;
-    // Selected tool color
-    QColor color;
+    // Unified current tool state (single source of truth)
+    ToolState toolState;
     // Path where the content has to be saved
     QString savePath;
     // Offset of the capture widget based on the system's screen (top-left)
     QPoint widgetOffset;
     // Mouse position inside the widget
     QPoint mousePos;
-    // Size of the active tool
-    int toolSize;
     // Current circle count
     int circleCount;
     // Mode of the capture widget

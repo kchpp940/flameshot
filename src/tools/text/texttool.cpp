@@ -249,8 +249,8 @@ void TextTool::drawMove(const QPoint& point)
 
 void TextTool::drawStart(const CaptureContext& context)
 {
-    m_color = context.color;
-    m_size = context.toolSize;
+    m_color = context.toolState.color;
+    m_size = context.toolState.toolSize;
     emit requestAction(REQ_ADD_CHILD_WIDGET);
 }
 

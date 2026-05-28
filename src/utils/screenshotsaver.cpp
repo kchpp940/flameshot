@@ -36,53 +36,46 @@
 #include "widgets/capture/capturewidget.h"
 #endif
 
-static bool writePixmapToFile(const QPixmap& capture, const QString& path)
+bool saveToFilesystem(const QPixmap& capture,
+                      const QString& path,
+                      const QString& messagePrefix)
 {
-    QFile file{ path };
-    if (!file.open(QIODevice::WriteOnly)) {
-        return false;
+    QString completePath = FileNameHandler().properScreenshotPath(
+      path, ConfigHandler().saveAsFileExtension());
+    QFile file{ completePath };
+    bool okay = false;
+
+    if (file.open(QIODevice::WriteOnly)) {
+        QString saveExtension;
+        saveExtension = QFileInfo(completePath).suffix().toLower();
+        if (saveExtension == "jpg" || saveExtension == "jpeg") {
+            okay = capture.save(&file, nullptr, ConfigHandler().jpegQuality());
+        } else {
+            okay = capture.save(&file);
+        }
+
+        QString saveMessage = messagePrefix;
+        QString notificationPath = completePath;
+        if (!saveMessage.isEmpty()) {
+            saveMessage += " ";
+        }
+
+        if (okay) {
+            saveMessage += QObject::tr("Capture saved as ") + completePath;
+            AbstractLogger::info().attachNotificationPath(notificationPath)
+              << saveMessage;
+        } else {
+            saveMessage +=
+              QObject::tr("Error trying to save as ") + completePath;
+            if (file.error() != QFile::NoError) {
+                saveMessage += ": " + file.errorString();
+            }
+            notificationPath = "";
+            AbstractLogger::error().attachNotificationPath(notificationPath)
+              << saveMessage;
+        }
     }
-    QString saveExtension = QFileInfo(path).suffix().toLower();
-    if (saveExtension == "jpg" || saveExtension == "jpeg") {
-        return capture.save(&file, nullptr, ConfigHandler().jpegQuality());
-    }
-    return capture.save(&file);
-}
-
-static void updateSavePathDir(const QString& fullPath)
-{
-    QString pathNoFile = fullPath.left(fullPath.lastIndexOf('/'));
-    if (!pathNoFile.isEmpty()) {
-        ConfigHandler().setSavePath(pathNoFile);
-    }
-}
-
-QString saveToFilesystem(const QPixmap& capture,
-                         const QString& path,
-                         SaveIntent intent,
-                         const QString& messagePrefix)
-{
-    QString completePath = FileNameHandler::resolveSavePath(path, intent);
-
-    bool okay = writePixmapToFile(capture, completePath);
-
-    QString saveMessage = messagePrefix;
-    if (!saveMessage.isEmpty()) {
-        saveMessage += " ";
-    }
-
-    if (okay) {
-        updateSavePathDir(completePath);
-        saveMessage += QObject::tr("Capture saved as ") + completePath;
-        AbstractLogger::info().attachNotificationPath(completePath)
-          << saveMessage;
-    } else {
-        saveMessage +=
-          QObject::tr("Error trying to save as ") + completePath;
-        AbstractLogger::error().attachNotificationPath("") << saveMessage;
-    }
-
-    return okay ? completePath : QString();
+    return okay;
 }
 
 QString ShowSaveFileDialog(const QString& title, const QString& directory)
@@ -90,8 +83,12 @@ QString ShowSaveFileDialog(const QString& title, const QString& directory)
     QFileDialog dialog(nullptr, title, directory);
     dialog.setAcceptMode(QFileDialog::AcceptSave);
 
+    // Build string list of supported image formats
     QStringList mimeTypeList;
     for (const auto& mimeType : QImageWriter::supportedMimeTypes()) {
+        // image/heif has several aliases and they cause glitch in save dialog
+        // It is necessary to keep the image/heif (otherwise HEIF plug-in from
+        // kimageformats will not work) but the aliases could be filtered out.
         if (mimeType != "image/heic" && mimeType != "image/heic-sequence" &&
             mimeType != "image/heif-sequence") {
             mimeTypeList.append(mimeType);
@@ -134,6 +131,9 @@ void saveToClipboardMime(const QPixmap& capture, const QString& imageType)
         auto* mimeData = new QMimeData();
 
 #if defined(Q_OS_MACOS)
+        // setImageData provides the image in a native pasteboard format
+        // (public.tiff) that macOS can always access. Also include the
+        // original format bytes for apps that prefer PNG/JPEG.
         mimeData->setImageData(formattedPixmap.toImage());
         mimeData->setData("image/" + imageType, array);
         QApplication::clipboard()->setMimeData(mimeData);
@@ -159,18 +159,23 @@ void saveToClipboardMime(const QPixmap& capture, const QString& imageType)
     }
 }
 
+// If data is saved to the clipboard before the notification is sent via
+// dbus, the application freezes.
 void saveToClipboard(const QPixmap& capture)
 {
+    // If we are able to properly save the file, save the file and copy to
+    // clipboard.
     if ((ConfigHandler().saveAfterCopy()) &&
         (!ConfigHandler().savePath().isEmpty())) {
         saveToFilesystem(capture,
                          ConfigHandler().savePath(),
-                         SaveIntent::INTENT_DIRECTORY,
                          QObject::tr("Capture saved to clipboard."));
     } else {
         AbstractLogger() << QObject::tr("Capture saved to clipboard.");
     }
 #if defined(Q_OS_MACOS)
+    // On macOS, setPixmap uses lazy clipboard which fails when the
+    // process exits ("Cannot keep promise"). Always use serialized bytes.
     saveToClipboardMime(capture,
                         ConfigHandler().useJpgForClipboard() ? "jpeg" : "png");
 #else
@@ -253,6 +258,7 @@ bool saveToClipboardGnomeWorkaround(const QPixmap& pixmap, QWidget* keepAlive)
 
     keepAlive->hide();
 
+    // Safety net: force close after 500ms if compositor never fetches
     QTimer::singleShot(500, keepAlive, [keepAlive]() {
         qWarning() << "GNOME workaround timed out, compositor did not request "
                       "clipboard data within 500ms. Force closing.";
@@ -263,11 +269,18 @@ bool saveToClipboardGnomeWorkaround(const QPixmap& pixmap, QWidget* keepAlive)
     return true;
 }
 
-QString saveToFilesystemGUI(const QPixmap& capture)
+bool saveToFilesystemGUI(const QPixmap& capture)
 {
+    bool okay = false;
     ConfigHandler config;
-    QString defaultSaveDir = FileNameHandler::absoluteSaveDir();
-    QString savePath = FileNameHandler().properScreenshotPath(defaultSaveDir);
+    QString defaultSavePath = ConfigHandler().savePath();
+    if (defaultSavePath.isEmpty() || !QDir(defaultSavePath).exists() ||
+        !QFileInfo(defaultSavePath).isWritable()) {
+        defaultSavePath =
+          QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    }
+    QString savePath = FileNameHandler().properScreenshotPath(
+      defaultSavePath, ConfigHandler().saveAsFileExtension());
 #if defined(Q_OS_MACOS)
     for (QWidget* widget : qApp->topLevelWidgets()) {
         QString className(widget->metaObject()->className());
@@ -282,41 +295,52 @@ QString saveToFilesystemGUI(const QPixmap& capture)
     if (!config.savePathFixed()) {
         savePath = ShowSaveFileDialog(QObject::tr("Save screenshot"), savePath);
     }
-    if (savePath.isEmpty()) {
-        return QString();
+    if (savePath == "") {
+        return okay;
     }
 
-    savePath = FileNameHandler::resolveSavePath(savePath);
+    QFile file{ savePath };
+    if (file.open(QIODevice::WriteOnly)) {
+        QString saveExtension;
+        saveExtension = QFileInfo(savePath).suffix().toLower();
+        if (saveExtension == "jpg" || saveExtension == "jpeg") {
+            okay = capture.save(&file, nullptr, ConfigHandler().jpegQuality());
+        } else {
+            okay = capture.save(&file);
+        }
 
-    bool okay = writePixmapToFile(capture, savePath);
+        if (okay) {
+            // Don't use QDir::separator() here, as Qt internally always uses
+            // '/'
+            QString pathNoFile = savePath.left(savePath.lastIndexOf('/'));
 
-    if (okay) {
-        updateSavePathDir(savePath);
+            ConfigHandler().setSavePath(pathNoFile);
 
-        QString msg = QObject::tr("Capture saved as ") + savePath;
-        AbstractLogger().attachNotificationPath(savePath) << msg;
+            QString msg = QObject::tr("Capture saved as ") + savePath;
+            AbstractLogger().attachNotificationPath(savePath) << msg;
 
-        if (config.copyPathAfterSave()) {
-            QString pathForClipboard = savePath;
+            if (config.copyPathAfterSave()) {
 #ifdef Q_OS_WIN
-            pathForClipboard.replace('/', '\\');
+                savePath.replace('/', '\\');
 #endif
-            FlameshotDaemon::copyToClipboard(
-              pathForClipboard,
-              QObject::tr("Path copied to clipboard as ") + pathForClipboard);
-        }
+                FlameshotDaemon::copyToClipboard(
+                  savePath,
+                  QObject::tr("Path copied to clipboard as ") + savePath);
+            }
 
-    } else {
-        QString msg = QObject::tr("Error trying to save as ") + savePath;
-        if (QFile::exists(savePath)) {
-            QFile::remove(savePath);
-        }
+        } else {
+            QString msg = QObject::tr("Error trying to save as ") + savePath;
 
-        QMessageBox saveErrBox(
-          QMessageBox::Warning, QObject::tr("Save Error"), msg);
-        saveErrBox.setWindowIcon(QIcon(GlobalValues::iconPath()));
-        saveErrBox.exec();
+            if (file.error() != QFile::NoError) {
+                msg += ": " + file.errorString();
+            }
+
+            QMessageBox saveErrBox(
+              QMessageBox::Warning, QObject::tr("Save Error"), msg);
+            saveErrBox.setWindowIcon(QIcon(GlobalValues::iconPath()));
+            saveErrBox.exec();
+        }
     }
 
-    return okay ? savePath : QString();
+    return okay;
 }
