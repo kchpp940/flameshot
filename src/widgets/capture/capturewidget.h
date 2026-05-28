@@ -13,7 +13,6 @@
 
 #include "tools/capturecontext.h"
 #include "tools/capturetool.h"
-#include "tools/toolstate.h"
 #include "utils/confighandler.h"
 #include "widgets/capture/buttonhandler.h"
 #include "widgets/capture/capturetoolbutton.h"
@@ -67,7 +66,6 @@ public slots:
 signals:
     void colorChanged(const QColor& c);
     void toolSizeChanged(int size);
-    void presetNamesAvailable(const QStringList& names);
 
 private slots:
     void undo();
@@ -95,12 +93,6 @@ private slots:
     void onGridSizeChanged(int size);
 
     void startColorGrab();
-
-    void applyToolState(const ToolState& state);
-    void onPresetSelected(const QString& name);
-    void onSavePresetRequested(const QString& name);
-    void onDeletePresetRequested(const QString& name);
-    void notifyPresetNamesChanged();
 
 public:
     void removeToolObject(int index = -1);
@@ -145,19 +137,11 @@ private:
     void makeChild(QWidget* w);
     void restoreCircleCountState();
 
-    QStringList loadPresetNames() const;
-    bool loadPresetState(const QString& name, ToolState& outState) const;
-    void savePresetState(const QString& name, const ToolState& state);
-    void deletePresetState(const QString& name);
-
     QList<QShortcut*> newShortcut(const QKeySequence& key,
                                   QWidget* parent,
                                   const char* slot);
 
     void setToolSize(int size);
-
-    ToolState currentToolState() const;
-    void syncColorAndSize();
 
     QRect extendedSelection() const;
     QRect extendedRect(const QRect& r) const;

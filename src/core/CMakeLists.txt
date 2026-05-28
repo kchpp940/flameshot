@@ -1,10 +1,12 @@
 target_sources(flameshot PRIVATE
+    actionpipeline.h
     flameshot.h
     flameshotdaemon.h
     qguiappcurrentscreen.h
 )
 
 target_sources(flameshot PRIVATE
+    actionpipeline.cpp
     capturerequest.cpp
     flameshot.cpp
     flameshotdaemon.cpp

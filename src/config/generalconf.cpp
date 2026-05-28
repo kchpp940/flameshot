@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "generalconf.h"
+#include "actionspipelinewidget.h"
 #include "utils/confighandler.h"
 
 #include <QCheckBox>
@@ -72,6 +73,7 @@ GeneralConf::GeneralConf(QWidget* parent)
 #endif
     initPredefinedColorPaletteLarge();
     initShowSelectionGeometry();
+    initActionsPipeline();
 
     m_layout->addStretch();
 
@@ -989,3 +991,18 @@ void GeneralConf::useX11LegacyScreenshotChanged(bool checked)
     ConfigHandler().setUseX11LegacyScreenshot(checked);
 }
 #endif
+
+void GeneralConf::initActionsPipeline()
+{
+    auto* box = new QGroupBox(tr("Post-capture Actions Pipeline"));
+    auto* vboxLayout = new QVBoxLayout();
+    box->setLayout(vboxLayout);
+
+    m_actionsPipelineWidget = new ActionsPipelineWidget(this);
+    vboxLayout->addWidget(m_actionsPipelineWidget);
+
+    m_layout->addWidget(box);
+
+    connect(m_actionsPipelineWidget, &ActionsPipelineWidget::destroyed, []() {
+    });
+}

@@ -15,7 +15,6 @@
 #include "core/flameshot.h"
 #include "core/qguiappcurrentscreen.h"
 #include "tools/copy/copytool.h"
-#include "tools/toolstate.h"
 #include "utils/abstractlogger.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
@@ -37,7 +36,6 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QScreen>
-#include <QSettings>
 #include <QShortcut>
 #include <QWindow>
 
@@ -1300,28 +1298,10 @@ void CaptureWidget::initPanel()
             &SidePanelWidget::gridSizeChanged,
             this,
             &CaptureWidget::onGridSizeChanged);
-    connect(m_sidePanel,
-            &SidePanelWidget::presetSelected,
-            this,
-            &CaptureWidget::onPresetSelected);
-    connect(m_sidePanel,
-            &SidePanelWidget::savePresetRequested,
-            this,
-            &CaptureWidget::onSavePresetRequested);
-    connect(m_sidePanel,
-            &SidePanelWidget::deletePresetRequested,
-            this,
-            &CaptureWidget::onDeletePresetRequested);
-    connect(this,
-            &CaptureWidget::presetNamesAvailable,
-            m_sidePanel,
-            &SidePanelWidget::setPresetNames);
     // TODO replace with a CaptureWidget signal
     emit m_sidePanel->colorChanged(m_context.color);
     emit toolSizeChanged(m_context.toolSize);
     m_panel->pushWidget(m_sidePanel);
-
-    notifyPresetNamesChanged();
 
     // Fill undo/redo/history list widget
     m_panel->fillCaptureTools(m_captureToolObjects.captureToolObjects());
@@ -2102,180 +2082,4 @@ void CaptureWidget::drawInactiveRegion(QPainter* painter)
 
     painter->setClipRegion(grey);
     painter->drawRect(-1, -1, rect().width() + 1, rect().height() + 1);
-}
-
-QStringList CaptureWidget::loadPresetNames() const
-{
-    QSettings settings;
-    settings.beginGroup(QStringLiteral("ToolPresets"));
-    QStringList names = settings.childGroups();
-    settings.endGroup();
-    return names;
-}
-
-bool CaptureWidget::loadPresetState(const QString& name, ToolState& outState) const
-{
-    if (name.isEmpty()) {
-        return false;
-    }
-
-    QSettings settings;
-    settings.beginGroup(QStringLiteral("ToolPresets"));
-    if (!settings.childGroups().contains(name)) {
-        settings.endGroup();
-        return false;
-    }
-    settings.beginGroup(name);
-
-    outState.color = settings.value(QStringLiteral("color")).value<QColor>();
-    if (!outState.color.isValid()) {
-        settings.endGroup();
-        settings.endGroup();
-        return false;
-    }
-    outState.activeToolType = static_cast<CaptureTool::Type>(
-      settings.value(QStringLiteral("activeToolType"),
-                     static_cast<int>(CaptureTool::TYPE_PENCIL))
-        .toInt());
-    outState.drawThickness =
-      settings.value(QStringLiteral("drawThickness"), 3).toInt();
-    outState.fontSize = settings.value(QStringLiteral("fontSize"), 8).toInt();
-    outState.pixelateSize =
-      settings.value(QStringLiteral("pixelateSize"), 2).toInt();
-    outState.rectangleSize =
-      settings.value(QStringLiteral("rectangleSize"), 1).toInt();
-    outState.markerSize =
-      settings.value(QStringLiteral("markerSize"), 5).toInt();
-    outState.circleCounterSize =
-      settings.value(QStringLiteral("circleCounterSize"), 1).toInt();
-
-    settings.endGroup();
-    settings.endGroup();
-    return true;
-}
-
-void CaptureWidget::savePresetState(const QString& name, const ToolState& state)
-{
-    if (name.isEmpty()) {
-        return;
-    }
-
-    QSettings settings;
-    settings.beginGroup(QStringLiteral("ToolPresets"));
-    settings.beginGroup(name);
-    settings.setValue(QStringLiteral("color"), state.color);
-    settings.setValue(QStringLiteral("activeToolType"),
-                      static_cast<int>(state.activeToolType));
-    settings.setValue(QStringLiteral("drawThickness"), state.drawThickness);
-    settings.setValue(QStringLiteral("fontSize"), state.fontSize);
-    settings.setValue(QStringLiteral("pixelateSize"), state.pixelateSize);
-    settings.setValue(QStringLiteral("rectangleSize"), state.rectangleSize);
-    settings.setValue(QStringLiteral("markerSize"), state.markerSize);
-    settings.setValue(QStringLiteral("circleCounterSize"),
-                      state.circleCounterSize);
-    settings.endGroup();
-    settings.endGroup();
-}
-
-void CaptureWidget::deletePresetState(const QString& name)
-{
-    if (name.isEmpty()) {
-        return;
-    }
-
-    QSettings settings;
-    settings.beginGroup(QStringLiteral("ToolPresets"));
-    settings.remove(name);
-    settings.endGroup();
-}
-
-void CaptureWidget::notifyPresetNamesChanged()
-{
-    QStringList names = loadPresetNames();
-    emit presetNamesAvailable(names);
-}
-
-ToolState CaptureWidget::currentToolState() const
-{
-    ToolState s;
-    s.color = m_context.color;
-    s.activeToolType = activeButtonToolType();
-    s.drawThickness = m_config.drawThickness();
-    s.fontSize = m_config.drawFontSize();
-    s.pixelateSize = m_config.drawPixelateSize();
-    s.rectangleSize = m_config.drawRectangleSize();
-    s.markerSize = m_config.drawMarkerSize();
-    s.circleCounterSize = m_config.drawCircleCounterSize();
-    return s;
-}
-
-void CaptureWidget::syncColorAndSize()
-{
-    m_context.color = m_config.drawColor();
-    emit colorChanged(m_context.color);
-
-    m_context.toolSize = m_config.toolSize(activeButtonToolType());
-    emit toolSizeChanged(m_context.toolSize);
-}
-
-void CaptureWidget::applyToolState(const ToolState& state)
-{
-    if (m_activeTool) {
-        commitCurrentTool();
-    }
-
-    m_config.setDrawColor(state.color);
-    m_config.setToolSize(CaptureTool::TYPE_PENCIL, state.drawThickness);
-    m_config.setToolSize(CaptureTool::TYPE_TEXT, state.fontSize);
-    m_config.setToolSize(CaptureTool::TYPE_PIXELATE, state.pixelateSize);
-    m_config.setToolSize(CaptureTool::TYPE_RECTANGLE, state.rectangleSize);
-    m_config.setToolSize(CaptureTool::TYPE_MARKER, state.markerSize);
-    m_config.setToolSize(CaptureTool::TYPE_CIRCLECOUNT, state.circleCounterSize);
-
-    if (state.activeToolType != CaptureTool::NONE &&
-        m_tools.contains(state.activeToolType)) {
-        for (CaptureToolButton* button : m_buttonHandler->buttons()) {
-            if (button->toolType() == state.activeToolType) {
-                if (button != m_activeButton) {
-                    setState(button);
-                }
-                break;
-            }
-        }
-    }
-
-    syncColorAndSize();
-
-    auto toolItem = activeToolObject();
-    if (toolItem) {
-        toolItem->onColorChanged(m_context.color);
-        toolItem->onSizeChanged(m_context.toolSize);
-        drawToolsData();
-        updateTool(toolItem);
-    }
-
-    updateTool(activeButtonTool());
-    updateCursor();
-    update();
-}
-
-void CaptureWidget::onPresetSelected(const QString& name)
-{
-    ToolState state;
-    if (loadPresetState(name, state)) {
-        applyToolState(state);
-    }
-}
-
-void CaptureWidget::onSavePresetRequested(const QString& name)
-{
-    ToolState state = currentToolState();
-    savePresetState(name, state);
-    notifyPresetNamesChanged();
-}
-
-void CaptureWidget::onDeletePresetRequested(const QString& name)
-{
-    deletePresetState(name);
-    notifyPresetNamesChanged();
 }
