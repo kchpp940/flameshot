@@ -143,6 +143,12 @@ public:
     CONFIG_GETTER_SETTER(showSelectionGeometryHideTime,
                          showSelectionGeometryHideTime,
                          int)
+    CONFIG_GETTER_SETTER(snapToGuides, setSnapToGuides, bool)
+    CONFIG_GETTER_SETTER(snapToScreenEdge, setSnapToScreenEdge, bool)
+    CONFIG_GETTER_SETTER(snapToObjectEdge, setSnapToObjectEdge, bool)
+    CONFIG_GETTER_SETTER(snapToCenterLine, setSnapToCenterLine, bool)
+    CONFIG_GETTER_SETTER(snapToSpacingGuide, setSnapToSpacingGuide, bool)
+    CONFIG_GETTER_SETTER(snapThreshold, setSnapThreshold, int)
 #if defined(Q_OS_WIN)
     CONFIG_GETTER_SETTER(ignorePrntScrForcesSnipping,
                          setIgnorePrntScrForcesSnipping,

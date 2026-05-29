@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "snapguidemanager.h"
+
 #include <QWidget>
 
 class QPropertyAnimation;
@@ -33,6 +35,10 @@ public:
     void setIgnoreMouse(bool ignore);
     void setIdleCentralCursor(const QCursor& cursor);
 
+    void setSnapGuideManager(SnapGuideManager* manager) { m_snapGuideManager = manager; }
+    void setSnapEnabled(bool enabled) { m_snapEnabled = enabled; }
+    bool snapEnabled() const { return m_snapEnabled; }
+
     void setGeometryAnimated(const QRect& r);
     void setGeometry(const QRect& r);
     QRect geometry() const;
@@ -58,6 +64,7 @@ signals:
     void geometryChanged();
     void geometrySettled();
     void visibilityChanged();
+    void snapGuidesUpdated(const QList<QLine>& guides);
 
 public slots:
     void updateColor(const QColor& c);
@@ -81,8 +88,12 @@ private:
     void updateAreas();
     void updateCursor();
     void setGeometryByKeyboard(const QRect& r);
+    SnapGuideManager::DragModes convertToDragMode(SideType side) const;
 
     QPropertyAnimation* m_animation;
+    SnapGuideManager* m_snapGuideManager;
+    bool m_snapEnabled;
+    QList<QLine> m_activeSnapGuides;
 
     QColor m_color;
     QPoint m_areaOffset;

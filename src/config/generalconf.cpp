@@ -79,6 +79,12 @@ GeneralConf::GeneralConf(QWidget* parent)
     initSquareMagnifier();
     initJpegQuality();
     initReverseArrow();
+    initSnapToGuides();
+    initSnapToScreenEdge();
+    initSnapToObjectEdge();
+    initSnapToCenterLine();
+    initSnapToSpacingGuide();
+    initSnapThreshold();
     // this has to be at the end
     initConfigButtons();
     updateComponents();
@@ -113,6 +119,12 @@ void GeneralConf::_updateComponents(bool allowEmptySavePath)
     m_squareMagnifier->setChecked(config.squareMagnifier());
     m_saveLastRegion->setChecked(config.saveLastRegion());
     m_reverseArrow->setChecked(config.reverseArrow());
+    m_snapToGuides->setChecked(config.snapToGuides());
+    m_snapToScreenEdge->setChecked(config.snapToScreenEdge());
+    m_snapToObjectEdge->setChecked(config.snapToObjectEdge());
+    m_snapToCenterLine->setChecked(config.snapToCenterLine());
+    m_snapToSpacingGuide->setChecked(config.snapToSpacingGuide());
+    m_snapThreshold->setValue(config.snapThreshold());
     m_autoCloseIdleDaemon->setChecked(config.autoCloseIdleDaemon());
     m_predefinedColorPaletteLarge->setChecked(
       config.predefinedColorPaletteLarge());
@@ -989,3 +1001,117 @@ void GeneralConf::useX11LegacyScreenshotChanged(bool checked)
     ConfigHandler().setUseX11LegacyScreenshot(checked);
 }
 #endif
+
+void GeneralConf::initSnapToGuides()
+{
+    m_snapToGuides = new QCheckBox(tr("Snap to guides"), this);
+    m_snapToGuides->setToolTip(
+      tr("Enable snap to guides when moving selection and objects in capture mode"));
+    m_scrollAreaLayout->addWidget(m_snapToGuides);
+    connect(m_snapToGuides,
+            &QCheckBox::clicked,
+            this,
+            &GeneralConf::setSnapToGuides);
+}
+
+void GeneralConf::setSnapToGuides(bool checked)
+{
+    ConfigHandler().setSnapToGuides(checked);
+}
+
+void GeneralConf::initSnapToScreenEdge()
+{
+    m_snapToScreenEdge =
+      new QCheckBox(tr("Snap to screen edge"), this);
+    m_snapToScreenEdge->setToolTip(
+      tr("Snap to the screen edges when moving selection and objects"));
+    m_scrollAreaLayout->addWidget(m_snapToScreenEdge);
+    connect(m_snapToScreenEdge,
+            &QCheckBox::clicked,
+            this,
+            &GeneralConf::setSnapToScreenEdge);
+}
+
+void GeneralConf::setSnapToScreenEdge(bool checked)
+{
+    ConfigHandler().setSnapToScreenEdge(checked);
+}
+
+void GeneralConf::initSnapToObjectEdge()
+{
+    m_snapToObjectEdge =
+      new QCheckBox(tr("Snap to object edge"), this);
+    m_snapToObjectEdge->setToolTip(
+      tr("Snap to other object edges when moving selection and objects"));
+    m_scrollAreaLayout->addWidget(m_snapToObjectEdge);
+    connect(m_snapToObjectEdge,
+            &QCheckBox::clicked,
+            this,
+            &GeneralConf::setSnapToObjectEdge);
+}
+
+void GeneralConf::setSnapToObjectEdge(bool checked)
+{
+    ConfigHandler().setSnapToObjectEdge(checked);
+}
+
+void GeneralConf::initSnapToCenterLine()
+{
+    m_snapToCenterLine =
+      new QCheckBox(tr("Snap to center line"), this);
+    m_snapToCenterLine->setToolTip(
+      tr("Snap to center lines when moving selection and objects"));
+    m_scrollAreaLayout->addWidget(m_snapToCenterLine);
+    connect(m_snapToCenterLine,
+            &QCheckBox::clicked,
+            this,
+            &GeneralConf::setSnapToCenterLine);
+}
+
+void GeneralConf::setSnapToCenterLine(bool checked)
+{
+    ConfigHandler().setSnapToCenterLine(checked);
+}
+
+void GeneralConf::initSnapToSpacingGuide()
+{
+    m_snapToSpacingGuide =
+      new QCheckBox(tr("Snap to spacing guide"), this);
+    m_snapToSpacingGuide->setToolTip(
+      tr("Snap to spacing guides when moving selection and objects"));
+    m_scrollAreaLayout->addWidget(m_snapToSpacingGuide);
+    connect(m_snapToSpacingGuide,
+            &QCheckBox::clicked,
+            this,
+            &GeneralConf::setSnapToSpacingGuide);
+}
+
+void GeneralConf::setSnapToSpacingGuide(bool checked)
+{
+    ConfigHandler().setSnapToSpacingGuide(checked);
+}
+
+void GeneralConf::initSnapThreshold()
+{
+    auto* tobox = new QHBoxLayout();
+
+    int threshold = ConfigHandler().snapThreshold();
+    m_snapThreshold = new QSpinBox();
+    m_snapThreshold->setRange(1, 20);
+    m_snapThreshold->setToolTip(
+      tr("Snap sensitivity in pixels; Higher number is more sensitive"));
+    m_snapThreshold->setValue(threshold);
+    tobox->addWidget(m_snapThreshold);
+    tobox->addWidget(new QLabel(tr("Snap threshold (pixels)")));
+
+    m_scrollAreaLayout->addLayout(tobox);
+    connect(m_snapThreshold,
+            static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
+            this,
+            &GeneralConf::setSnapThreshold);
+}
+
+void GeneralConf::setSnapThreshold(int v)
+{
+    ConfigHandler().setSnapThreshold(v);
+}

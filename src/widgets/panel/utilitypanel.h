@@ -29,34 +29,24 @@ public:
     void fillCaptureTools(
       const QList<QPointer<CaptureTool>>& captureToolObjectsHistory);
     void setActiveLayer(int index);
-    void selectLayers(const QList<int>& indices);
     int activeLayerIndex();
-    QList<int> selectedLayers() const;
     bool isVisible() const;
 
 signals:
     void layerChanged(int layer);
     void moveUpClicked(int currentRow);
     void moveDownClicked(int currentRow);
-    void groupClicked();
-    void ungroupClicked();
-    void lockClicked(int layer);
-    void visibilityClicked(int layer);
 
 public slots:
     void toggle();
     void hide();
     void show();
     void slotButtonDelete(bool clicked);
-    void onSelectionChanged();
+    void onCurrentRowChanged(int currentRow);
 
 private slots:
     void slotUpClicked(bool clicked);
     void slotDownClicked(bool clicked);
-    void slotGroupClicked(bool clicked);
-    void slotUngroupClicked(bool clicked);
-    void slotLockClicked(bool clicked);
-    void slotVisibilityClicked(bool clicked);
 
 private:
     void initInternalPanel();
@@ -73,9 +63,5 @@ private:
     QPushButton* m_buttonDelete;
     QPushButton* m_buttonMoveUp;
     QPushButton* m_buttonMoveDown;
-    QPushButton* m_buttonGroup;
-    QPushButton* m_buttonUngroup;
-    QPushButton* m_buttonLock;
-    QPushButton* m_buttonVisibility;
     CaptureWidget* m_captureWidget;
 };
