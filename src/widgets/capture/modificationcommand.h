@@ -3,23 +3,23 @@
 
 #pragma once
 
-#include "layermodel.h"
+#include "capturetoolobjects.h"
 #include <QUndoCommand>
 
-class LayerModel;
+class CaptureWidget;
 
 class ModificationCommand : public QUndoCommand
 {
 public:
-    ModificationCommand(LayerModel* layerModel,
-                        const LayerModelSnapshot& afterSnapshot,
-                        const LayerModelSnapshot& beforeSnapshot);
+    ModificationCommand(CaptureWidget* captureWidget,
+                        const CaptureToolObjects& captureToolObjects,
+                        const CaptureToolObjects& captureToolObjectsBackup);
 
     virtual void undo() override;
     virtual void redo() override;
 
 private:
-    LayerModel* m_layerModel;
-    LayerModelSnapshot m_afterSnapshot;
-    LayerModelSnapshot m_beforeSnapshot;
+    CaptureToolObjects m_captureToolObjects;
+    CaptureToolObjects m_captureToolObjectsBackup;
+    CaptureWidget* m_captureWidget;
 };

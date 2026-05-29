@@ -4,7 +4,7 @@
 #include "texttool.h"
 #include "tools/text/textconfig.h"
 #include "tools/text/textwidget.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #define BASE_POINT_SIZE 8
 #define MAX_INFO_LENGTH 24
@@ -13,9 +13,9 @@ TextTool::TextTool(QObject* parent)
   : CaptureTool(parent)
   , m_size(1)
 {
-    QString fontFamily = ConfigHandler().fontFamily();
+    QString fontFamily = ConfigManager::instance()->fontFamily();
     if (!fontFamily.isEmpty()) {
-        m_font.setFamily(ConfigHandler().fontFamily());
+        m_font.setFamily(ConfigManager::instance()->fontFamily());
     }
     m_alignment = Qt::AlignLeft;
 }
@@ -285,7 +285,7 @@ void TextTool::updateFamily(const QString& text)
 {
     m_font.setFamily(text);
     if (m_textOld.isEmpty()) {
-        ConfigHandler().setFontFamily(m_font.family());
+        ConfigManager::instance()->setFontFamily(m_font.family());
     }
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);

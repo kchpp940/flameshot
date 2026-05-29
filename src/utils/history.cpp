@@ -1,5 +1,5 @@
 #include "history.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #include <QDir>
 #include <QFile>
@@ -9,7 +9,6 @@
 History::History()
 {
     // Get cache history path
-    ConfigHandler config;
 #ifdef Q_OS_WIN
     m_historyPath = QDir::homePath() + "/AppData/Roaming/flameshot/history/";
 #else
@@ -60,7 +59,7 @@ const QList<QString>& History::history()
                                              QDir::Files,
                                              QDir::Time);
     int cnt = 0;
-    int max = ConfigHandler().uploadHistoryMax();
+    int max = ConfigManager::instance()->uploadConfig().uploadHistoryMax;
     m_thumbs.clear();
     for (const auto& fileName : images) {
         if (++cnt <= max) {

@@ -3,7 +3,7 @@
 
 #include "imguploaderbase.h"
 #include "core/flameshotdaemon.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 #include "utils/globalvalues.h"
 #include "utils/history.h"
 #include "utils/screenshotsaver.h"
@@ -44,7 +44,7 @@ ImgUploaderBase::ImgUploaderBase(const QPixmap& capture, QWidget* parent)
     move(position.topLeft());
 
     m_spinner = new LoadSpinner(this);
-    m_spinner->setColor(ConfigHandler().uiColor());
+    m_spinner->setColor(ConfigManager::instance()->uiColor());
     m_spinner->start();
 
     m_infoLabel = new QLabel(tr("Uploading Image"));

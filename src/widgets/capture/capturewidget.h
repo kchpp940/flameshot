@@ -13,10 +13,10 @@
 
 #include "tools/capturecontext.h"
 #include "tools/capturetool.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 #include "widgets/capture/buttonhandler.h"
 #include "widgets/capture/capturetoolbutton.h"
-#include "widgets/capture/layermodel.h"
+#include "widgets/capture/capturetoolobjects.h"
 #include "widgets/capture/magnifierwidget.h"
 #include "widgets/capture/selectionwidget.h"
 
@@ -53,6 +53,7 @@ public:
     ~CaptureWidget();
 
     QPixmap pixmap();
+    void setCaptureToolObjects(const CaptureToolObjects& captureToolObjects);
 #if !defined(DISABLE_UPDATE_CHECKER)
     void showAppUpdateNotification(const QString& appLatestVersion,
                                    const QString& appLatestUrl);
@@ -93,8 +94,8 @@ private slots:
 
     void startColorGrab();
 
-public slots:
-    void removeToolObject(int index);
+public:
+    void removeToolObject(int index = -1);
     void showxywh();
 
 protected:
@@ -112,7 +113,7 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
-    void pushObjectsStateToUndoStack(const LayerModelSnapshot& beforeSnapshot);
+    void pushObjectsStateToUndoStack();
     void releaseActiveTool();
     void uncheckActiveTool();
     int selectToolItemAtPos(const QPoint& pos);
@@ -198,7 +199,7 @@ private:
     UtilityPanel* m_panel;
     SidePanelWidget* m_sidePanel;
     ColorPicker* m_colorPicker;
-    ConfigHandler m_config;
+    ConfigManager* m_configManager;
     NotifierBox* m_notifierBox;
     HoverEventFilter* m_eventFilter;
     SelectionWidget* m_selection;
@@ -208,8 +209,8 @@ private:
     SelectionWidget::SideType m_mouseOverHandle;
 
     QMap<CaptureTool::Type, CaptureTool*> m_tools;
-    LayerModel* m_layerModel;
-    LayerModelSnapshot m_beforeSnapshot;
+    CaptureToolObjects m_captureToolObjects;
+    CaptureToolObjects m_captureToolObjectsBackup;
 
     QPoint m_mousePressedPos;
     QPoint m_activeToolOffsetToMouseOnStart;

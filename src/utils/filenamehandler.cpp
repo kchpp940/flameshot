@@ -3,7 +3,7 @@
 
 #include "filenamehandler.h"
 #include "utils/abstractlogger.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 #include "utils/strfparse.h"
 
 #include <QDir>
@@ -26,14 +26,14 @@ FileNameHandler::FileNameHandler(QObject* parent)
 
 QString FileNameHandler::parsedPattern()
 {
-    return parseFilename(ConfigHandler().filenamePattern());
+    return parseFilename(ConfigManager::instance()->filenameConfig().filenamePattern);
 }
 
 QString FileNameHandler::parseFilename(const QString& name)
 {
     QString res = name;
     if (name.isEmpty()) {
-        res = ConfigHandler().filenamePatternDefault();
+        res = ConfigManager::instance()->filenamePatternDefault();
     }
 
     // remove trailing characters '%' in the pattern

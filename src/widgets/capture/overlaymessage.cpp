@@ -21,8 +21,8 @@ OverlayMessage::OverlayMessage(QWidget* parent, const QRect& targetArea)
     setAlignment(Qt::AlignCenter);
     setTextFormat(Qt::RichText);
 
-    m_fillColor = ConfigHandler().uiColor();
-    int opacity = ConfigHandler().contrastOpacity();
+    m_fillColor = ConfigManager::instance()->uiColor();
+    int opacity = ConfigManager::instance()->contrastOpacity();
     m_textColor =
       (ColorUtils::colorIsDark(m_fillColor) ? Qt::white : Qt::black);
     // map a background opacity range 0-255 to a fill opacity range 190-160

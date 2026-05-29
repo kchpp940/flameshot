@@ -50,7 +50,7 @@ AppLauncherWidget::AppLauncherWidget(const QPixmap& p, QWidget* parent)
     setWindowIcon(QIcon(GlobalValues::iconPath()));
     setWindowTitle(tr("Open With"));
 
-    m_keepOpen = ConfigHandler().keepOpenAppLauncher();
+    m_keepOpen = ConfigManager::instance()->keepOpenAppLauncher();
 
 #if defined(Q_OS_WIN)
     QDir userAppsFolder(
@@ -79,7 +79,7 @@ AppLauncherWidget::AppLauncherWidget(const QPixmap& p, QWidget* parent)
 
     m_terminalCheckbox = new QCheckBox(tr("Launch in terminal"), this);
     m_keepOpenCheckbox = new QCheckBox(tr("Keep open after selection"), this);
-    m_keepOpenCheckbox->setChecked(ConfigHandler().keepOpenAppLauncher());
+    m_keepOpenCheckbox->setChecked(ConfigManager::instance()->keepOpenAppLauncher());
     connect(m_keepOpenCheckbox,
             &QCheckBox::clicked,
             this,
@@ -164,7 +164,7 @@ void AppLauncherWidget::launch(const QModelIndex& index)
 void AppLauncherWidget::checkboxClicked(const bool enabled)
 {
     m_keepOpen = enabled;
-    ConfigHandler().setKeepOpenAppLauncher(enabled);
+    ConfigManager::instance()->setKeepOpenAppLauncher(enabled);
     m_keepOpenCheckbox->setChecked(enabled);
 }
 

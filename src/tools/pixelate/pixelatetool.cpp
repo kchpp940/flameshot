@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "pixelatetool.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #include <QApplication>
 #include <QGraphicsBlurEffect>
@@ -62,7 +62,7 @@ CaptureTool* PixelateTool::copy(QObject* parent)
  */
 void PixelateTool::process(QPainter& painter, const QPixmap& pixmap)
 {
-    bool useInsecurePixelate = ConfigHandler().insecurePixelate();
+    bool useInsecurePixelate = ConfigManager::instance()->editorToolConfig().insecurePixelate;
 
     QRect selection = boundingRect().intersected(pixmap.rect());
     auto pixelRatio = pixmap.devicePixelRatio();

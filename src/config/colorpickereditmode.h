@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 #include "widgets/colorpickerwidget.h"
 
 class ColorPickerEditMode : public ColorPickerWidget
@@ -24,5 +24,5 @@ private:
     QPoint m_mouseMovePos;
     QPoint m_mousePressPos;
     QPoint m_draggedPresetInitialPos;
-    ConfigHandler m_config;
+    ConfigManager* m_config;
 };

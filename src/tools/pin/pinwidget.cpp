@@ -41,9 +41,9 @@ PinWidget::PinWidget(const QPixmap& pixmap,
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle("flameshot-pin");
-    ConfigHandler conf;
-    m_baseColor = conf.uiColor();
-    m_hoverColor = conf.contrastUiColor();
+    ConfigManager* configManager = ConfigManager::instance();
+    m_baseColor = configManager->uiColor();
+    m_hoverColor = configManager->contrastUiColor();
 
     m_layout->setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN);
 
@@ -240,7 +240,7 @@ void PinWidget::paintEvent(QPaintEvent* event)
     if (m_sizeChanged) {
         const auto aspectRatio =
           m_expanding ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio;
-        const auto transformType = ConfigHandler().antialiasingPinZoom()
+        const auto transformType = ConfigManager::instance()->antialiasingPinZoom()
                                      ? Qt::SmoothTransformation
                                      : Qt::FastTransformation;
         const qreal iw = m_pixmap.width();

@@ -80,8 +80,10 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
   , m_clipboardWorkaroundDone(false)
 
 {
-    m_layerModel = new LayerModel(this);
-    m_undoStack.setUndoLimit(ConfigHandler().undoLimit());
+    m_configManager = ConfigManager::instance();
+    EditorToolConfig toolConfig = m_configManager->editorToolConfig();
+    
+    m_undoStack.setUndoLimit(toolConfig.undoLimit);
     m_context.circleCount = 1;
 
     // Base config of the widget
@@ -99,9 +101,9 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
     m_xywhTimer.setSingleShot(true);
     setAttribute(Qt::WA_DeleteOnClose);
     setAttribute(Qt::WA_QuitOnClose, false);
-    m_opacity = m_config.contrastOpacity();
-    m_uiColor = m_config.uiColor();
-    m_contrastUiColor = m_config.contrastUiColor();
+    m_opacity = m_configManager->contrastOpacity();
+    m_uiColor = m_configManager->uiColor();
+    m_contrastUiColor = m_configManager->contrastUiColor();
     setMouseTracking(true);
     initContext(fullScreen, req);
 
@@ -165,7 +167,7 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
             windowHandle()->setScreen(selectedScreen);
         }
 #elif defined(Q_OS_MACOS)
-        if (!ConfigHandler().useNativeFullscreen()) {
+        if (!m_configManager->useNativeFullscreen()) {
             setWindowFlags(Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
                            Qt::Tool);
         }
@@ -227,9 +229,9 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
     initSelection(); // button handler must be initialized before
     initShortcuts(); // must be called after initSelection
     // init magnify
-    if (m_config.showMagnifier()) {
+    if (m_configManager->showMagnifier()) {
         m_magnifier = new MagnifierWidget(
-          m_context.screenshot, m_uiColor, m_config.squareMagnifier(), this);
+          m_context.screenshot, m_uiColor, m_configManager->squareMagnifier(), this);
     }
 
     // Init color picker
@@ -265,18 +267,18 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
         onToolSizeSettled(m_context.toolSize);
     });
 
-    m_config.checkAndHandleError();
-    if (m_config.hasError()) {
+    m_configManager->checkAndHandleError();
+    if (m_configManager->hasError()) {
         m_configError = true;
     }
     connect(
-      ConfigHandler::getInstance(), &ConfigHandler::error, this, [=, this]() {
+      m_configManager, &ConfigManager::error, this, [=, this]() {
           m_configError = true;
           m_configErrorResolved = false;
           OverlayMessage::instance()->update();
       });
-    connect(ConfigHandler::getInstance(),
-            &ConfigHandler::errorResolved,
+    connect(m_configManager,
+            &ConfigManager::errorResolved,
             this,
             [=, this]() {
                 m_configError = false;
@@ -290,7 +292,7 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
       m_context.fullscreen && !areas.isEmpty() ? areas.first() : rect();
     OverlayMessage::init(this, overlayArea);
 
-    if (m_config.showHelp()) {
+    if (m_configManager->showHelp()) {
         initHelpMessage();
         OverlayMessage::push(m_helpMessage);
     }
@@ -333,7 +335,7 @@ CaptureWidget::~CaptureWidget()
 void CaptureWidget::initButtons()
 {
     auto allButtonTypes = CaptureToolButton::getIterableButtonTypes();
-    auto visibleButtonTypes = m_config.buttons();
+    auto visibleButtonTypes = m_configManager->buttons();
     if ((m_context.request.tasks() == CaptureRequest::NO_TASK) ||
         (m_context.request.tasks() == CaptureRequest::PRINT_GEOMETRY)) {
         allButtonTypes.removeOne(CaptureTool::TYPE_ACCEPT);
@@ -371,7 +373,7 @@ void CaptureWidget::initButtons()
             default:
                 // Set shortcuts for a tool
                 QString shortcut =
-                  ConfigHandler().shortcut(QVariant::fromValue(t).toString());
+                  ConfigManager::instance()->shortcut(QVariant::fromValue(t).toString());
                 if (!shortcut.isNull()) {
                     auto shortcuts = newShortcut(shortcut, this, nullptr);
                     for (auto* sc : shortcuts) {
@@ -461,7 +463,7 @@ void CaptureWidget::showxywh()
 {
     m_xywhDisplay = true;
     update();
-    int timeout = m_config.showSelectionGeometryHideTime();
+    int timeout = m_configManager->showSelectionGeometryHideTime();
     if (timeout != 0) {
         m_xywhTimer.start(timeout);
     }
@@ -478,7 +480,7 @@ void CaptureWidget::initHelpMessage()
         }
         auto* tool = m_tools[toolType];
         QString shortcut =
-          ConfigHandler().shortcut(QVariant::fromValue(toolType).toString());
+          ConfigManager::instance()->shortcut(QVariant::fromValue(toolType).toString());
         shortcut.replace("Return", "Enter");
         if (!shortcut.isEmpty()) {
             keyMap << std::pair(shortcut, tool->description());
@@ -486,7 +488,7 @@ void CaptureWidget::initHelpMessage()
     }
     keyMap << std::pair(tr("Mouse Wheel"), tr("Change tool size"));
     keyMap << std::pair(tr("Right Click"), tr("Show color picker"));
-    keyMap << std::pair(ConfigHandler().shortcut("TYPE_TOGGLE_PANEL"),
+    keyMap << std::pair(ConfigManager::instance()->shortcut("TYPE_TOGGLE_PANEL"),
                         tr("Open side panel"));
     keyMap << std::pair(tr("Esc"), tr("Exit"));
 
@@ -548,7 +550,7 @@ void CaptureWidget::initQuitPrompt()
     m_quitPrompt->hide();
 
     QObject::connect(check, &QCheckBox::clicked, [](bool checked) {
-        ConfigHandler().setShowQuitPrompt(!checked);
+        ConfigManager::instance()->setShowQuitPrompt(!checked);
     });
 }
 
@@ -576,7 +578,7 @@ void CaptureWidget::deleteToolWidgetOrClose()
         m_colorPicker->hide();
     } else {
         // close CaptureWidget
-        if (m_config.showQuitPrompt()) {
+        if (m_configManager->trayConfig().showQuitPrompt) {
             // need to show prompt
             if (m_quitPrompt->isHidden() && promptQuit()) {
                 close();
@@ -591,9 +593,11 @@ void CaptureWidget::releaseActiveTool()
 {
     if (m_activeTool) {
         if (m_activeTool->editMode()) {
+            // Object shouldn't be deleted here because it is in the undo/redo
+            // stack, just set current pointer to null
             m_activeTool->setEditMode(false);
             if (m_activeTool->isChanged()) {
-                pushObjectsStateToUndoStack(m_beforeSnapshot);
+                pushObjectsStateToUndoStack();
             }
         } else {
             delete m_activeTool;
@@ -662,7 +666,7 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
         return;
     }
     GeneralConf::xywh_position position =
-      static_cast<GeneralConf::xywh_position>(m_config.showSelectionGeometry());
+      static_cast<GeneralConf::xywh_position>(m_configManager->showSelectionGeometry());
     /* QPainter::save and restore is somewhat costly so we try to guess
        if we need to do it here. What that means is that if you add
        anything to the paintEvent and want to save/restore you should
@@ -726,7 +730,7 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
                   selection.top() + (selection.height() - xybox.height()) / 2;
         }
 
-        QColor uicolor = ConfigHandler().uiColor();
+        QColor uicolor = ConfigManager::instance()->uiColor();
         uicolor.setAlpha(200);
         painter.fillRect(
           x0, y0, xybox.width(), xybox.height(), QBrush(uicolor));
@@ -741,7 +745,7 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
     }
 
     if (m_displayGrid) {
-        QColor uicolor = ConfigHandler().uiColor();
+        QColor uicolor = ConfigManager::instance()->uiColor();
         uicolor.setAlpha(100);
         painter.setPen(uicolor);
         painter.setBrush(QBrush(uicolor));
@@ -781,7 +785,7 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
              "work until you click somewhere."),
           &painter);
     } else if (m_configError) {
-        drawErrorMessage(ConfigHandler().errorMessage(), &painter);
+        drawErrorMessage(ConfigManager::instance()->errorMessage(), &painter);
     } else if (m_configErrorResolved) {
         drawErrorMessage(tr("Configuration error resolved. Launch `flameshot "
                             "gui` again to apply it."),
@@ -799,7 +803,7 @@ void CaptureWidget::showColorPicker(const QPoint& pos)
 
     // save current state for undo/redo stack
     if (m_panel->activeLayerIndex() >= 0) {
-        m_beforeSnapshot = m_layerModel->takeSnapshot();
+        m_captureToolObjectsBackup = m_captureToolObjects;
     }
 
     // Call color picker
@@ -844,11 +848,11 @@ bool CaptureWidget::startDrawObjectTool(const QPoint& pos)
     return false;
 }
 
-void CaptureWidget::pushObjectsStateToUndoStack(const LayerModelSnapshot& beforeSnapshot)
+void CaptureWidget::pushObjectsStateToUndoStack()
 {
-    LayerModelSnapshot afterSnapshot = m_layerModel->takeSnapshot();
     m_undoStack.push(new ModificationCommand(
-      m_layerModel, afterSnapshot, beforeSnapshot));
+      this, m_captureToolObjects, m_captureToolObjectsBackup));
+    m_captureToolObjectsBackup.clear();
 }
 
 int CaptureWidget::selectToolItemAtPos(const QPoint& pos)
@@ -856,13 +860,14 @@ int CaptureWidget::selectToolItemAtPos(const QPoint& pos)
     // Try to select existing tool, "-1" - no active tool
     int activeLayerIndex = -1;
     auto selectionMouseSide = m_selection->getMouseSide(pos);
-    if (m_activeButton.isNull() && !m_layerModel->isEmpty() &&
+    if (m_activeButton.isNull() &&
+        m_captureToolObjects.captureToolObjects().size() > 0 &&
         (selectionMouseSide == SelectionWidget::NO_SIDE ||
          selectionMouseSide == SelectionWidget::CENTER)) {
         auto toolItem = activeToolObject();
         if (!toolItem ||
             (toolItem && !toolItem->boundingRect().contains(pos))) {
-            activeLayerIndex = m_layerModel->hitTestAndSelect(pos, size());
+            activeLayerIndex = m_captureToolObjects.find(pos, size());
             int oldToolSize = m_context.toolSize;
             m_panel->setActiveLayer(activeLayerIndex);
             drawObjectSelection();
@@ -924,12 +929,12 @@ void CaptureWidget::mouseDoubleClickEvent(QMouseEvent* event)
     int activeLayerIndex = m_panel->activeLayerIndex();
     if (activeLayerIndex != -1) {
         // Start object editing
-        auto activeTool = m_layerModel->selectedTool();
+        auto activeTool = m_captureToolObjects.at(activeLayerIndex);
         if (activeTool && activeTool->type() == CaptureTool::TYPE_TEXT) {
             m_activeTool = activeTool;
             m_mouseIsClicked = false;
             m_context.mousePos = *m_activeTool->pos();
-            m_beforeSnapshot = m_layerModel->takeSnapshot();
+            m_captureToolObjectsBackup = m_captureToolObjects;
             m_activeTool->setEditMode(true);
             drawToolsData();
             updateLayersPanel();
@@ -940,7 +945,7 @@ void CaptureWidget::mouseDoubleClickEvent(QMouseEvent* event)
         }
     } else if (m_selection->geometry().contains(event->pos())) {
         if ((event->button() == Qt::LeftButton) &&
-            (m_config.copyOnDoubleClick())) {
+            (m_configManager->copyOnDoubleClick())) {
             CopyTool copyTool;
             connect(&copyTool,
                     &CopyTool::requestAction,
@@ -984,7 +989,8 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
             }
         }
         if (m_startMove) {
-            QPointer<CaptureTool> activeTool = m_layerModel->selectedTool();
+            QPointer<CaptureTool> activeTool =
+              m_captureToolObjects.at(m_panel->activeLayerIndex());
             if (m_activeToolOffsetToMouseOnStart.isNull()) {
                 setCursor(Qt::ClosedHandCursor);
                 m_activeToolOffsetToMouseOnStart =
@@ -992,7 +998,7 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
             }
             if (!m_activeToolIsMoved) {
                 // save state before movement for undo stack
-                m_beforeSnapshot = m_layerModel->takeSnapshot();
+                m_captureToolObjectsBackup = m_captureToolObjects;
             }
             m_activeToolIsMoved = true;
             // update the old region of the selection, margins are added to
@@ -1032,12 +1038,12 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
         // Color picker
         if (m_colorPicker->isVisible() && m_panel->activeLayerIndex() >= 0 &&
             m_context.color.isValid()) {
-            pushObjectsStateToUndoStack(m_beforeSnapshot);
+            pushObjectsStateToUndoStack();
         }
         m_colorPicker->setNewColor();
         m_colorPicker->hide();
         if (!m_context.color.isValid()) {
-            m_context.color = ConfigHandler().drawColor();
+            m_context.color = ConfigManager::instance()->editorToolConfig().drawColor;
             m_panel->show();
         }
     } else if (m_mouseIsClicked) {
@@ -1052,7 +1058,7 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
         } else {
             if (m_activeToolIsMoved) {
                 m_activeToolIsMoved = false;
-                pushObjectsStateToUndoStack(m_beforeSnapshot);
+                pushObjectsStateToUndoStack();
             }
         }
     }
@@ -1194,10 +1200,10 @@ void CaptureWidget::changeEvent(QEvent* e)
 
 void CaptureWidget::initContext(bool fullscreen, const CaptureRequest& req)
 {
-    m_context.color = m_config.drawColor();
+    m_context.color = m_configManager->editorToolConfig().drawColor;
     m_context.widgetOffset = mapToGlobal(QPoint(0, 0));
     m_context.mousePos = mapFromGlobal(QCursor::pos());
-    m_context.toolSize = m_config.drawThickness();
+    m_context.toolSize = m_configManager->editorToolConfig().drawThickness;
     m_context.fullscreen = fullscreen;
 
     // initialize m_context.request
@@ -1211,7 +1217,7 @@ void CaptureWidget::initPanel()
     // coords
     QRect panelRect = rect();
 
-    if (ConfigHandler().showSidePanelButton()) {
+    if (ConfigManager::instance()->showSidePanelButton()) {
         auto* panelToggleButton =
           new OrientablePushButton(tr("Tool Settings"), this);
         makeChild(panelToggleButton);
@@ -1238,7 +1244,7 @@ void CaptureWidget::initPanel()
                 &CaptureWidget::togglePanel);
     }
 
-    m_panel = new UtilityPanel(m_layerModel, this);
+    m_panel = new UtilityPanel(this);
     m_panel->hide();
     makeChild(m_panel);
 #if defined(Q_OS_MACOS)
@@ -1261,10 +1267,6 @@ void CaptureWidget::initPanel()
             &UtilityPanel::moveDownClicked,
             this,
             &CaptureWidget::onMoveCaptureToolDown);
-    connect(m_panel,
-            &UtilityPanel::deleteLayerClicked,
-            this,
-            &CaptureWidget::removeToolObject);
 
     m_sidePanel = new SidePanelWidget(&m_context.screenshot, this);
     connect(m_sidePanel,
@@ -1305,14 +1307,14 @@ void CaptureWidget::initPanel()
     m_panel->pushWidget(m_sidePanel);
 
     // Fill undo/redo/history list widget
-    m_panel->refreshLayers();
+    m_panel->fillCaptureTools(m_captureToolObjects.captureToolObjects());
 }
 
 #if !defined(DISABLE_UPDATE_CHECKER)
 void CaptureWidget::showAppUpdateNotification(const QString& appLatestVersion,
                                               const QString& appLatestUrl)
 {
-    if (!ConfigHandler().checkForUpdates()) {
+    if (!ConfigManager::instance()->checkForUpdates()) {
         // option check for updates disabled
         return;
     }
@@ -1425,7 +1427,7 @@ void CaptureWidget::setState(CaptureToolButton* b)
             m_activeButton->setColor(m_uiColor);
             m_activeButton = nullptr;
         }
-        m_context.toolSize = ConfigHandler().toolSize(activeButtonToolType());
+        m_context.toolSize = ConfigManager::instance()->toolSize(activeButtonToolType());
         emit toolSizeChanged(m_context.toolSize);
         updateCursor();
         updateSelectionState();
@@ -1525,7 +1527,7 @@ void CaptureWidget::onToolSizeChanged(int t)
         // Change thickness
         toolItem->onSizeChanged(t);
         if (!m_existingObjectIsChanged) {
-            m_beforeSnapshot = m_layerModel->takeSnapshot();
+            m_captureToolObjectsBackup = m_captureToolObjects;
             m_existingObjectIsChanged = true;
         }
         drawToolsData();
@@ -1538,14 +1540,14 @@ void CaptureWidget::onToolSizeChanged(int t)
 
 void CaptureWidget::onToolSizeSettled(int size)
 {
-    m_config.setToolSize(activeButtonToolType(), size);
+    m_configManager->setToolSize(activeButtonToolType(), size);
 }
 
 void CaptureWidget::setDrawColor(const QColor& c)
 {
     m_context.color = c;
     if (m_context.color.isValid()) {
-        ConfigHandler().setDrawColor(m_context.color);
+        ConfigManager::instance()->setDrawColor(m_context.color);
         emit colorChanged(c);
         // Update mouse preview
         updateTool(activeButtonTool());
@@ -1577,7 +1579,7 @@ void CaptureWidget::updateActiveLayer(int layer)
 
     if (m_existingObjectIsChanged) {
         m_existingObjectIsChanged = false;
-        pushObjectsStateToUndoStack(m_beforeSnapshot);
+        pushObjectsStateToUndoStack();
     }
     drawToolsData();
     drawObjectSelection();
@@ -1586,20 +1588,22 @@ void CaptureWidget::updateActiveLayer(int layer)
 
 void CaptureWidget::onMoveCaptureToolUp(int captureToolIndex)
 {
-    Q_UNUSED(captureToolIndex);
-    LayerModelSnapshot before = m_layerModel->takeSnapshot();
-    if (m_layerModel->moveSelectedLayerUp()) {
-        pushObjectsStateToUndoStack(before);
-    }
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    pushObjectsStateToUndoStack();
+    auto tool = m_captureToolObjects.at(captureToolIndex);
+    m_captureToolObjects.removeAt(captureToolIndex);
+    m_captureToolObjects.insert(captureToolIndex - 1, tool);
+    updateLayersPanel();
 }
 
 void CaptureWidget::onMoveCaptureToolDown(int captureToolIndex)
 {
-    Q_UNUSED(captureToolIndex);
-    LayerModelSnapshot before = m_layerModel->takeSnapshot();
-    if (m_layerModel->moveSelectedLayerDown()) {
-        pushObjectsStateToUndoStack(before);
-    }
+    m_captureToolObjectsBackup = m_captureToolObjects;
+    pushObjectsStateToUndoStack();
+    auto tool = m_captureToolObjects.at(captureToolIndex);
+    m_captureToolObjects.removeAt(captureToolIndex);
+    m_captureToolObjects.insert(captureToolIndex + 1, tool);
+    updateLayersPanel();
 }
 
 void CaptureWidget::selectAll()
@@ -1613,98 +1617,104 @@ void CaptureWidget::selectAll()
 
 void CaptureWidget::removeToolObject(int index)
 {
-    Q_UNUSED(index);
-    if (!m_layerModel->selectedTool()) {
-        return;
-    }
-
-    LayerModelSnapshot before = m_layerModel->takeSnapshot();
-    update(
-      paddedUpdateRect(m_layerModel->selectedTool()->boundingRect()));
-
-    if (m_layerModel->removeSelectedLayer()) {
-        // 重新计算下一个可用的圆圈编号
-        m_context.circleCount = 1;
-        const auto& circleTools = m_layerModel->circleCountTools();
-        for (auto* tool : circleTools) {
-            if (tool->count() >= m_context.circleCount) {
-                m_context.circleCount = tool->count() + 1;
+    --index;
+    if (index >= 0 && index < m_captureToolObjects.size()) {
+        // in case this tool is circle counter
+        const CaptureTool::Type currentToolType =
+          m_captureToolObjects.at(index)->type();
+        m_captureToolObjectsBackup = m_captureToolObjects;
+        update(
+          paddedUpdateRect(m_captureToolObjects.at(index)->boundingRect()));
+        if (currentToolType == CaptureTool::TYPE_CIRCLECOUNT) {
+            int removedCircleCount = m_captureToolObjects.at(index)->count();
+            --m_context.circleCount;
+            // Decrement circle counter numbers starting from deleted circle
+            for (int cnt = 0; cnt < m_captureToolObjects.size(); cnt++) {
+                auto toolItem = m_captureToolObjects.at(cnt);
+                if (toolItem->type() != CaptureTool::TYPE_CIRCLECOUNT) {
+                    continue;
+                }
+                auto circleTool = m_captureToolObjects.at(cnt);
+                if (circleTool->count() >= removedCircleCount) {
+                    circleTool->setCount(circleTool->count() - 1);
+                }
             }
         }
-
-        pushObjectsStateToUndoStack(before);
+        m_captureToolObjects.removeAt(index);
+        pushObjectsStateToUndoStack();
         drawToolsData();
+        updateLayersPanel();
     }
 }
 
 void CaptureWidget::initShortcuts()
 {
     newShortcut(
-      QKeySequence(ConfigHandler().shortcut("TYPE_UNDO")), this, SLOT(undo()));
+      QKeySequence(ConfigManager::instance()->shortcut("TYPE_UNDO")), this, SLOT(undo()));
 
     newShortcut(
-      QKeySequence(ConfigHandler().shortcut("TYPE_REDO")), this, SLOT(redo()));
+      QKeySequence(ConfigManager::instance()->shortcut("TYPE_REDO")), this, SLOT(redo()));
 
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_TOGGLE_PANEL")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_TOGGLE_PANEL")),
                 this,
                 SLOT(togglePanel()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_GRAB_COLOR")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_GRAB_COLOR")),
                 this,
                 SLOT(startColorGrab()));
 
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_RESIZE_LEFT")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_RESIZE_LEFT")),
                 m_selection,
                 SLOT(resizeLeft()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_RESIZE_RIGHT")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_RESIZE_RIGHT")),
                 m_selection,
                 SLOT(resizeRight()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_RESIZE_UP")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_RESIZE_UP")),
                 m_selection,
                 SLOT(resizeUp()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_RESIZE_DOWN")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_RESIZE_DOWN")),
                 m_selection,
                 SLOT(resizeDown()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_SYM_RESIZE_LEFT")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_SYM_RESIZE_LEFT")),
                 m_selection,
                 SLOT(symResizeLeft()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_SYM_RESIZE_RIGHT")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_SYM_RESIZE_RIGHT")),
                 m_selection,
                 SLOT(symResizeRight()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_SYM_RESIZE_UP")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_SYM_RESIZE_UP")),
                 m_selection,
                 SLOT(symResizeUp()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_SYM_RESIZE_DOWN")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_SYM_RESIZE_DOWN")),
                 m_selection,
                 SLOT(symResizeDown()));
 
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_MOVE_LEFT")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_MOVE_LEFT")),
                 m_selection,
                 SLOT(moveLeft()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_MOVE_RIGHT")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_MOVE_RIGHT")),
                 m_selection,
                 SLOT(moveRight()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_MOVE_UP")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_MOVE_UP")),
                 m_selection,
                 SLOT(moveUp()));
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_MOVE_DOWN")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_MOVE_DOWN")),
                 m_selection,
                 SLOT(moveDown()));
 
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_CANCEL")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_CANCEL")),
                 this,
                 SLOT(cancel()));
 
     newShortcut(
-      QKeySequence(ConfigHandler().shortcut("TYPE_DELETE_CURRENT_TOOL")),
+      QKeySequence(ConfigManager::instance()->shortcut("TYPE_DELETE_CURRENT_TOOL")),
       this,
       SLOT(deleteCurrentTool()));
 
     newShortcut(
-      QKeySequence(ConfigHandler().shortcut("TYPE_COMMIT_CURRENT_TOOL")),
+      QKeySequence(ConfigManager::instance()->shortcut("TYPE_COMMIT_CURRENT_TOOL")),
       this,
       SLOT(commitCurrentTool()));
 
-    newShortcut(QKeySequence(ConfigHandler().shortcut("TYPE_SELECT_ALL")),
+    newShortcut(QKeySequence(ConfigManager::instance()->shortcut("TYPE_SELECT_ALL")),
                 this,
                 SLOT(selectAll()));
 
@@ -1723,7 +1733,7 @@ void CaptureWidget::deleteCurrentTool()
 
 void CaptureWidget::updateSizeIndicator()
 {
-    if (m_config.showSelectionGeometry()) {
+    if (m_configManager->showSelectionGeometry()) {
         showxywh();
     }
     if (m_sizeIndButton) {
@@ -1794,11 +1804,12 @@ void CaptureWidget::updateTool(CaptureTool* tool)
 
 void CaptureWidget::updateLayersPanel()
 {
-    m_panel->refreshLayers();
+    m_panel->fillCaptureTools(m_captureToolObjects.captureToolObjects());
 }
 
 void CaptureWidget::pushToolToStack()
 {
+    // append current tool to the new state
     if (m_activeTool && m_activeButton) {
         disconnect(this,
                    &CaptureWidget::colorChanged,
@@ -1812,15 +1823,18 @@ void CaptureWidget::pushToolToStack()
             disconnect(m_panel->toolWidget(), nullptr, m_activeTool, nullptr);
         }
 
+        // disable signal connect for updating layer because it may call this
+        // function again on text objects
         m_panel->blockSignals(true);
 
-        LayerModelSnapshot before = m_layerModel->takeSnapshot();
-        m_layerModel->addTool(m_activeTool);
-        pushObjectsStateToUndoStack(before);
+        m_captureToolObjectsBackup = m_captureToolObjects;
+        m_captureToolObjects.append(m_activeTool);
+        pushObjectsStateToUndoStack();
         releaseActiveTool();
         drawToolsData();
         updateLayersPanel();
 
+        // restore signal connection for updating layer
         m_panel->blockSignals(false);
     }
 }
@@ -1830,12 +1844,9 @@ void CaptureWidget::drawToolsData(bool drawSelection)
     // TODO refactor this for performance. The objects should not all be updated
     // at once every time
     QPixmap pixmapItem = m_context.origScreenshot;
-    QPainter painter(&pixmapItem);
-    m_layerModel->processAllLayers(painter, pixmapItem);
-    painter.end();
-
-    for (const auto& rect : m_layerModel->allToolBoundingRects()) {
-        update(paddedUpdateRect(rect));
+    for (const auto& toolItem : m_captureToolObjects.captureToolObjects()) {
+        processPixmapWithTool(&pixmapItem, toolItem);
+        update(paddedUpdateRect(toolItem->boundingRect()));
     }
 
     m_context.screenshot = pixmapItem;
@@ -1898,7 +1909,7 @@ QPoint CaptureWidget::snapToGrid(const QPoint& point) const
 
 QPointer<CaptureTool> CaptureWidget::activeToolObject()
 {
-    return m_layerModel->selectedTool();
+    return m_captureToolObjects.at(m_panel->activeLayerIndex());
 }
 
 void CaptureWidget::makeChild(QWidget* w)
@@ -1910,8 +1921,11 @@ void CaptureWidget::makeChild(QWidget* w)
 void CaptureWidget::restoreCircleCountState()
 {
     int largest = 0;
-    const auto& circleTools = m_layerModel->circleCountTools();
-    for (const auto& toolItem : circleTools) {
+    for (int cnt = 0; cnt < m_captureToolObjects.size(); cnt++) {
+        auto toolItem = m_captureToolObjects.at(cnt);
+        if (toolItem->type() != CaptureTool::TYPE_CIRCLECOUNT) {
+            continue;
+        }
         if (toolItem->count() > largest) {
             largest = toolItem->count();
         }
@@ -1954,6 +1968,16 @@ void CaptureWidget::childLeave()
 {
     m_previewEnabled = true;
     updateTool(activeButtonTool());
+}
+
+void CaptureWidget::setCaptureToolObjects(
+  const CaptureToolObjects& captureToolObjects)
+{
+    // Used for undo/redo
+    m_captureToolObjects = captureToolObjects;
+    drawToolsData();
+    updateLayersPanel();
+    drawObjectSelection();
 }
 
 void CaptureWidget::undo()

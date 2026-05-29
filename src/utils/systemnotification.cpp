@@ -1,6 +1,6 @@
 #include "systemnotification.h"
 #include "utils/abstractlogger.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #include <QApplication>
 #include <QUrl>
@@ -25,7 +25,7 @@ SystemNotification::SystemNotification(QObject* parent)
   , m_interface(nullptr)
 {
 #if !(defined(Q_OS_MACOS) || defined(Q_OS_WIN))
-    if (!ConfigHandler().showDesktopNotification()) {
+    if (!ConfigManager::instance()->postCaptureActionConfig().showDesktopNotification) {
         return;
     }
     auto bus = QDBusConnection::sessionBus();
@@ -56,7 +56,7 @@ void SystemNotification::sendMessage(const QString& text,
                                      const QString& savePath,
                                      const int timeout)
 {
-    if (!ConfigHandler().showDesktopNotification()) {
+    if (!ConfigManager::instance()->postCaptureActionConfig().showDesktopNotification) {
         return;
     }
 

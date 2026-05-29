@@ -11,8 +11,7 @@ target_sources(
         selectionwidget.h
         magnifierwidget.h
         notifierbox.h
-        modificationcommand.h
-        layermodel.h)
+        modificationcommand.h)
 
 target_sources(
         flameshot
@@ -26,5 +25,4 @@ target_sources(
         notifierbox.cpp
         selectionwidget.cpp
         magnifierwidget.cpp
-        modificationcommand.cpp
-        layermodel.cpp)
+        modificationcommand.cpp)

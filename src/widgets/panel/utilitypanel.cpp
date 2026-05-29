@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "utilitypanel.h"
+#include "widgets/capture/capturewidget.h"
 
 #include <QHBoxLayout>
 #include <QListWidget>
@@ -10,9 +11,9 @@
 #include <QScrollArea>
 #include <QTimer>
 
-UtilityPanel::UtilityPanel(LayerModel* layerModel, QWidget* parent)
-  : QWidget(parent)
-  , m_layerModel(layerModel)
+UtilityPanel::UtilityPanel(CaptureWidget* captureWidget)
+  : QWidget(captureWidget)
+  , m_captureWidget(captureWidget)
   , m_internalPanel(nullptr)
   , m_upLayout(nullptr)
   , m_bottomLayout(nullptr)
@@ -46,35 +47,6 @@ UtilityPanel::UtilityPanel(LayerModel* layerModel, QWidget* parent)
     move(0, 0);
 #endif
     hide();
-
-    if (m_layerModel) {
-        connect(m_layerModel,
-                &LayerModel::layerAdded,
-                this,
-                &UtilityPanel::onLayerAdded);
-        connect(m_layerModel,
-                &LayerModel::layerRemoved,
-                this,
-                &UtilityPanel::onLayerRemoved);
-        connect(m_layerModel,
-                &LayerModel::layerMoved,
-                this,
-                &UtilityPanel::onLayerMoved);
-        connect(m_layerModel,
-                &LayerModel::selectionChanged,
-                this,
-                &UtilityPanel::onSelectionChanged);
-        connect(m_layerModel,
-                &LayerModel::layerStateChanged,
-                this,
-                &UtilityPanel::onLayerStateChanged);
-        connect(m_layerModel,
-                &LayerModel::modelReset,
-                this,
-                &UtilityPanel::onModelReset);
-    }
-
-    refreshLayers();
 }
 
 QWidget* UtilityPanel::toolWidget() const
@@ -220,154 +192,83 @@ void UtilityPanel::initInternalPanel()
             this,
             &UtilityPanel::slotDownClicked);
 
+    // Bottom
     auto* closeButton = new QPushButton(this);
     closeButton->setText(tr("Close"));
     connect(closeButton, &QPushButton::clicked, this, &UtilityPanel::toggle);
     m_bottomLayout->addWidget(closeButton);
 }
 
-void UtilityPanel::refreshLayers()
+void UtilityPanel::fillCaptureTools(
+  const QList<QPointer<CaptureTool>>& captureToolObjects)
 {
-    if (!m_layerModel) {
-        return;
-    }
-
-    bool wasBlocked = m_captureTools->blockSignals(true);
     int currentSelection = m_captureTools->currentRow();
     m_captureTools->clear();
     m_captureTools->addItem(tr("<Empty>"));
 
-    for (int i = 0; i < m_layerModel->count(); ++i) {
-        CaptureTool* tool = m_layerModel->toolAt(i);
-        if (tool) {
-            auto* item = new QListWidgetItem(
-              tool->icon(QColor(Qt::white), false), tool->info());
-            if (m_layerModel->isHidden(i)) {
-                item->setForeground(Qt::gray);
-            }
-            m_captureTools->addItem(item);
-        }
+    for (auto toolItem : captureToolObjects) {
+        auto* item = new QListWidgetItem(
+          toolItem->icon(QColor(Qt::white), false), toolItem->info());
+        m_captureTools->addItem(item);
     }
-
-    if (m_layerModel->selectedIndex() >= 0) {
-        m_captureTools->setCurrentRow(m_layerModel->selectedIndex() + 1);
-    } else if (currentSelection >= 0 &&
-               currentSelection < m_captureTools->count()) {
+    if (currentSelection >= 0 && currentSelection < m_captureTools->count()) {
         m_captureTools->setCurrentRow(currentSelection);
     }
-
-    m_captureTools->blockSignals(wasBlocked);
-    updateButtonStates();
 }
 
 void UtilityPanel::setActiveLayer(int index)
 {
-    if (!m_layerModel) {
-        return;
-    }
-    if (index >= 0) {
-        m_layerModel->setSelected(index, true);
-    } else {
-        m_layerModel->clearSelection();
-    }
+    Q_ASSERT(index >= -1);
+    m_captureTools->setCurrentRow(index + 1);
 }
 
 int UtilityPanel::activeLayerIndex()
 {
-    if (!m_layerModel) {
-        return -1;
-    }
-    return m_layerModel->selectedIndex();
+    return m_captureTools->currentRow() >= 0 ? m_captureTools->currentRow() - 1
+                                             : -1;
 }
 
 void UtilityPanel::onCurrentRowChanged(int currentRow)
 {
-    int layerIndex = currentRow >= 0 ? currentRow - 1 : -1;
-    if (m_layerModel) {
-        if (layerIndex >= 0) {
-            m_layerModel->setSelected(layerIndex, true);
-        } else {
-            m_layerModel->clearSelection();
-        }
-    }
-    updateButtonStates();
-    emit layerChanged(layerIndex);
-}
-
-void UtilityPanel::updateButtonStates()
-{
-    int currentRow = m_captureTools->currentRow();
     m_buttonDelete->setDisabled(currentRow <= 0);
     m_buttonMoveDown->setDisabled(currentRow == 0 ||
                                   currentRow + 1 == m_captureTools->count());
     m_buttonMoveUp->setDisabled(currentRow <= 1);
+
+    emit layerChanged(activeLayerIndex());
 }
 
 void UtilityPanel::slotUpClicked(bool clicked)
 {
     Q_UNUSED(clicked);
-    if (!m_layerModel) {
-        return;
-    }
-    int toolRow = activeLayerIndex();
-    if (toolRow >= 0) {
-        emit moveUpClicked(toolRow);
-    }
+    // subtract 1 because there's <empty> in m_captureTools as [0] element
+    int toolRow = m_captureTools->currentRow() - 1;
+    m_captureTools->setCurrentRow(toolRow);
+    emit moveUpClicked(toolRow);
 }
 
 void UtilityPanel::slotDownClicked(bool clicked)
 {
     Q_UNUSED(clicked);
-    if (!m_layerModel) {
-        return;
-    }
-    int toolRow = activeLayerIndex();
-    if (toolRow >= 0) {
-        emit moveDownClicked(toolRow);
-    }
+    // subtract 1 because there's <empty> in m_captureTools as [0] element
+    int toolRow = m_captureTools->currentRow() - 1;
+    m_captureTools->setCurrentRow(toolRow + 2);
+    emit moveDownClicked(toolRow);
 }
 
 void UtilityPanel::slotButtonDelete(bool clicked)
 {
     Q_UNUSED(clicked)
     int currentRow = m_captureTools->currentRow();
-    if (currentRow > 0 && m_layerModel) {
-        int layerIndex = currentRow - 1;
-        emit deleteLayerClicked(layerIndex);
+    if (currentRow > 0) {
+        m_captureWidget->removeToolObject(currentRow);
+        if (currentRow >= m_captureTools->count()) {
+            currentRow = m_captureTools->count() - 1;
+        }
+    } else {
+        currentRow = 0;
     }
-}
-
-void UtilityPanel::onLayerAdded(int index)
-{
-    refreshLayers();
-}
-
-void UtilityPanel::onLayerRemoved(int index)
-{
-    refreshLayers();
-}
-
-void UtilityPanel::onLayerMoved(int fromIndex, int toIndex)
-{
-    refreshLayers();
-}
-
-void UtilityPanel::onSelectionChanged(int oldIndex, int newIndex)
-{
-    bool wasBlocked = m_captureTools->blockSignals(true);
-    m_captureTools->setCurrentRow(newIndex >= 0 ? newIndex + 1 : 0);
-    m_captureTools->blockSignals(wasBlocked);
-    updateButtonStates();
-}
-
-void UtilityPanel::onLayerStateChanged(int index)
-{
-    refreshLayers();
-}
-
-void UtilityPanel::onModelReset()
-{
-    refreshLayers();
+    m_captureTools->setCurrentRow(currentRow);
 }
 
 bool UtilityPanel::isVisible() const

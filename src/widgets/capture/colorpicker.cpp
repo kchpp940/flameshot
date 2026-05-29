@@ -1,8 +1,8 @@
-﻿// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "colorpicker.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -12,8 +12,7 @@ ColorPicker::ColorPicker(QWidget* parent)
 {
     setMouseTracking(true);
 
-    ConfigHandler config;
-    QColor drawColor = config.drawColor();
+    QColor drawColor = ConfigManager::instance()->editorToolConfig().drawColor;
     for (int i = 0; i < m_colorList.size(); ++i) {
         if (m_colorList.at(i) == drawColor) {
             m_selectedIndex = i;

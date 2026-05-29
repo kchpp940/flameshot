@@ -1,6 +1,6 @@
 #include "configerrordetails.h"
 #include "utils/abstractlogger.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #include <QApplication>
 #include <QDialogButtonBox>
@@ -13,7 +13,7 @@ ConfigErrorDetails::ConfigErrorDetails(QWidget* parent)
     // Generate error log message
     QString str;
     AbstractLogger stream(str, AbstractLogger::Error);
-    ConfigHandler().checkForErrors(&stream);
+    ConfigManager::instance()->checkForErrors(&stream);
 
     // Set up dialog
     setWindowTitle(tr("Configuration errors"));

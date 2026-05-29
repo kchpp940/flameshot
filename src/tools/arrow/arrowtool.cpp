@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "arrowtool.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #include <cmath>
 
@@ -150,7 +150,7 @@ void ArrowTool::copyParams(const ArrowTool* from, ArrowTool* to)
 
 void ArrowTool::process(QPainter& painter, const QPixmap& pixmap)
 {
-    bool isArrowReversed = ConfigHandler().reverseArrow();
+    bool isArrowReversed = ConfigManager::instance()->editorToolConfig().reverseArrow;
 
     const QPoint& head = isArrowReversed ? points().second : points().first;
     const QPoint& tail = isArrowReversed ? points().first : points().second;

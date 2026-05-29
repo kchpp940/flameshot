@@ -2,7 +2,7 @@
 #include "core/flameshot.h"
 #include "tools/pin/pinwidget.h"
 #include "utils/abstractlogger.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 #include "utils/globalvalues.h"
 #include "utils/screenshotsaver.h"
 #include "widgets/capture/capturewidget.h"
@@ -84,18 +84,24 @@ FlameshotDaemon::FlameshotDaemon()
           quitIfIdle();
       });
 
-    m_persist = !ConfigHandler().autoCloseIdleDaemon();
-    connect(ConfigHandler::getInstance(),
-            &ConfigHandler::fileChanged,
+    ConfigManager* configManager = ConfigManager::instance();
+    
+    m_persist = !configManager->autoCloseIdleDaemon();
+    connect(configManager,
+            &ConfigManager::trayConfigChanged,
+            this,
+            [this](const TrayConfig& config) {
+                enableTrayIcon(!config.disabledTrayIcon);
+            });
+    connect(configManager,
+            &ConfigManager::fileChanged,
             this,
             [this]() {
-                ConfigHandler config;
-                enableTrayIcon(!config.disabledTrayIcon());
-                m_persist = !config.autoCloseIdleDaemon();
+                m_persist = !ConfigManager::instance()->autoCloseIdleDaemon();
             });
 
 #if !defined(DISABLE_UPDATE_CHECKER)
-    if (ConfigHandler().checkForUpdates()) {
+    if (configManager->checkForUpdates()) {
         getLatestAvailableVersion();
     }
 #endif
@@ -203,7 +209,7 @@ void FlameshotDaemon::sendTrayNotification(const QString& text,
 void FlameshotDaemon::showUpdateNotificationIfAvailable(CaptureWidget* widget)
 {
     if (!m_appLatestUrl.isEmpty() &&
-        ConfigHandler().ignoreUpdateToVersion().compare(m_appLatestVersion) <
+        ConfigManager::instance()->ignoreUpdateToVersion().compare(m_appLatestVersion) <
           0) {
         widget->showAppUpdateNotification(m_appLatestVersion, m_appLatestUrl);
     }
@@ -225,7 +231,7 @@ void FlameshotDaemon::getLatestAvailableVersion()
 
     // check for updates each 24 hours
     QTimer::singleShot(1000 * 60 * 60 * 24, [this]() {
-        if (ConfigHandler().checkForUpdates()) {
+        if (ConfigManager::instance()->checkForUpdates()) {
             this->getLatestAvailableVersion();
         }
     });
@@ -233,7 +239,7 @@ void FlameshotDaemon::getLatestAvailableVersion()
 
 void FlameshotDaemon::checkForUpdates()
 {
-    bool autoCheckEnabled = ConfigHandler().checkForUpdates();
+    bool autoCheckEnabled = ConfigManager::instance()->checkForUpdates();
 
     if (autoCheckEnabled) {
         if (!m_appLatestUrl.isEmpty()) {
@@ -366,7 +372,7 @@ void FlameshotDaemon::attachTextToClipboard(const QString& text,
 
 void FlameshotDaemon::initTrayIcon()
 {
-    if (!ConfigHandler().disabledTrayIcon()) {
+    if (!ConfigManager::instance()->trayConfig().disabledTrayIcon) {
         enableTrayIcon(true);
     }
 #if defined(Q_OS_WIN)
@@ -392,7 +398,7 @@ void FlameshotDaemon::enableTrayIcon(bool enable)
 #if !defined(DISABLE_UPDATE_CHECKER)
 void FlameshotDaemon::handleReplyCheckUpdates(QNetworkReply* reply)
 {
-    if (!ConfigHandler().checkForUpdates() &&
+    if (!ConfigManager::instance()->checkForUpdates() &&
         !m_showManualCheckAppUpdateStatus) {
         return;
     }

@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #include <QStringList>
 #include <QVector>
@@ -34,7 +34,7 @@ private:
 #if (defined(Q_OS_MACOS))
     QString m_res;
 #endif
-    ConfigHandler m_config;
+    ConfigManager* m_config;
     QTableWidget* m_table;
     QVBoxLayout* m_layout;
     QList<QStringList> m_shortcuts;

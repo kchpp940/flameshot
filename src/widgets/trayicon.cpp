@@ -3,7 +3,7 @@
 #include "core/flameshot.h"
 #include "core/flameshotdaemon.h"
 #include "core/qguiappcurrentscreen.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 #include "utils/globalvalues.h"
 
 #include <QApplication>
@@ -77,7 +77,7 @@ TrayIcon::TrayIcon(QObject* parent)
 
     show(); // TODO needed?
 
-    if (ConfigHandler().showStartupLaunchMessage()) {
+    if (ConfigManager::instance()->trayConfig().showStartupLaunchMessage) {
         showMessage(
           "Flameshot",
           QObject::tr(
@@ -87,10 +87,15 @@ TrayIcon::TrayIcon(QObject* parent)
           3000);
     }
 
-    connect(ConfigHandler::getInstance(),
-            &ConfigHandler::fileChanged,
+    connect(ConfigManager::instance(),
+            &ConfigManager::shortcutChanged,
             this,
-            [this]() { updateCaptureActionShortcut(); });
+            [this](const QString& actionName, const QString& shortcut) {
+                Q_UNUSED(shortcut);
+                if (actionName == "TAKE_SCREENSHOT") {
+                    updateCaptureActionShortcut();
+                }
+            });
 }
 
 TrayIcon::~TrayIcon()
@@ -157,7 +162,7 @@ void TrayIcon::initMenu()
             &FlameshotDaemon::newVersionAvailable,
             this,
             [this](const QVersionNumber& version) {
-                if (ConfigHandler().checkForUpdates()) {
+                if (ConfigManager::instance()->checkForUpdates()) {
                     QString newVersion =
                       tr("Download version %1").arg(version.toString());
                     m_appUpdates->setText(newVersion);
@@ -215,7 +220,7 @@ void TrayIcon::updateCaptureActionShortcut()
         return;
     }
 
-    QString shortcut = ConfigHandler().shortcut("TAKE_SCREENSHOT");
+    QString shortcut = ConfigManager::instance()->shortcut("TAKE_SCREENSHOT");
     m_captureAction->setShortcut(QKeySequence(shortcut));
 #endif
 }
@@ -227,7 +232,7 @@ void TrayIcon::updateCheckUpdatesMenuVisibility()
         return;
     }
 
-    bool autoCheckEnabled = ConfigHandler().checkForUpdates();
+    bool autoCheckEnabled = ConfigManager::instance()->checkForUpdates();
     if (autoCheckEnabled) {
         // When auto-check is enabled, hide the menu item initially
         // It will be shown when a new version is available via a callback

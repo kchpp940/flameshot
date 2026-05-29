@@ -43,7 +43,7 @@ UploadLineItem::UploadLineItem(QWidget* parent,
     });
 
     connect(ui->deleteImage, &QPushButton::clicked, this, [=, this]() {
-        if (ConfigHandler().historyConfirmationToDelete() &&
+        if (ConfigManager::instance()->uploadConfig().historyConfirmationToDelete &&
             QMessageBox::No ==
               QMessageBox::question(
                 this,

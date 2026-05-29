@@ -6,7 +6,7 @@
 #include "config/colorpickereditor.h"
 #include "config/extendedslider.h"
 #include "config/uicoloreditor.h"
-#include "utils/confighandler.h"
+#include "utils/configmanager.h"
 
 #include <QDirIterator>
 #include <QHBoxLayout>
@@ -25,7 +25,7 @@ void VisualsEditor::updateComponents()
 {
     m_buttonList->updateComponents();
     m_colorEditor->updateComponents();
-    int opacity = ConfigHandler().contrastOpacity();
+    int opacity = ConfigManager::instance()->contrastOpacity();
     m_opacitySlider->setMapedValue(0, opacity, 255);
 }
 
@@ -48,13 +48,13 @@ void VisualsEditor::initOpacitySlider()
             this,
             [labelMsg, label, opacitySlider](int val) {
                 label->setText(labelMsg.arg(val));
-                ConfigHandler().setContrastOpacity(
+                ConfigManager::instance()->setContrastOpacity(
                   opacitySlider->mappedValue(0, 255));
             });
     m_layout->addWidget(label);
     m_layout->addLayout(localLayout);
 
-    int opacity = ConfigHandler().contrastOpacity();
+    int opacity = ConfigManager::instance()->contrastOpacity();
     m_opacitySlider->setMapedValue(0, opacity, 255);
 }
 
@@ -126,7 +126,7 @@ void VisualsEditor::initTranslations()
     translations.push_front(QStringLiteral("auto"));
     m_selectTranslation->addItems(translations);
 
-    QString language = ConfigHandler().value("uiLanguage").toString();
+    QString language = ConfigManager::instance()->value("uiLanguage").toString();
     m_selectTranslation->setCurrentIndex(
       m_selectTranslation->findText(language));
 
@@ -134,7 +134,7 @@ void VisualsEditor::initTranslations()
             &QComboBox::currentTextChanged,
             this,
             [this](const QString& text) {
-                ConfigHandler().setUiLanguage(text);
+                ConfigManager::instance()->setUiLanguage(text);
                 // TODO: Retranslate UI without restart
                 QMessageBox::information(
                   this,
