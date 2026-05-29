@@ -11,6 +11,7 @@
 
 class TextWidget;
 class TextConfig;
+class ToolState;
 
 class TextTool : public CaptureTool
 {
@@ -57,6 +58,8 @@ public slots:
     void onColorChanged(const QColor& color) override;
     void onSizeChanged(int size) override;
     int size() const override { return m_size; };
+    QColor color() const override { return m_color; };
+    const QFont& font() const { return m_font; };
 
 private slots:
     void updateText(const QString& string);
@@ -82,4 +85,5 @@ private:
     QPoint m_currentPos;
 
     QString m_tempString;
+    ToolState* m_toolState;
 };

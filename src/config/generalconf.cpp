@@ -2,23 +2,18 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "generalconf.h"
-#include "tools/imgupload/imguploadermanager.h"
 #include "utils/confighandler.h"
-#include "utils/uploadstore.h"
-#include "widgets/uploadhistory.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QGroupBox>
-#include <QGuiApplication>
 #include <QImageWriter>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QScreen>
 #include <QSettings>
 #include <QSizePolicy>
 #include <QSpinBox>
@@ -29,8 +24,6 @@
 GeneralConf::GeneralConf(QWidget* parent)
   : QWidget(parent)
   , m_historyConfirmationToDelete(nullptr)
-  , m_viewUploadHistoryBtn(nullptr)
-  , m_cleanupHistoryBtn(nullptr)
   , m_undoLimit(nullptr)
 {
     m_layout = new QVBoxLayout(this);
@@ -588,19 +581,15 @@ void GeneralConf::historyConfirmationToDelete(bool checked)
 
 void GeneralConf::initUploadHistoryMax()
 {
-    auto* box = new QGroupBox(tr("Upload History Management"));
+    auto* box = new QGroupBox(tr("Latest Uploads Max Size"));
     box->setFlat(true);
     m_layout->addWidget(box);
 
     auto* vboxLayout = new QVBoxLayout();
     box->setLayout(vboxLayout);
 
-    auto* sizeLayout = new QHBoxLayout();
-    sizeLayout->addWidget(new QLabel(tr("Max history size:")));
-
     m_uploadHistoryMax = new QSpinBox(this);
-    m_uploadHistoryMax->setMaximum(200);
-    m_uploadHistoryMax->setMinimum(5);
+    m_uploadHistoryMax->setMaximum(50);
     QString foreground = this->palette().windowText().color().name();
     m_uploadHistoryMax->setStyleSheet(
       QStringLiteral("color: %1").arg(foreground));
@@ -609,31 +598,7 @@ void GeneralConf::initUploadHistoryMax()
             static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this,
             &GeneralConf::uploadHistoryMaxChanged);
-    sizeLayout->addWidget(m_uploadHistoryMax);
-    sizeLayout->addStretch();
-    vboxLayout->addLayout(sizeLayout);
-
-    auto* buttonsLayout = new QHBoxLayout();
-    m_viewUploadHistoryBtn = new QPushButton(tr("View Upload History"), this);
-    m_viewUploadHistoryBtn->setToolTip(
-      tr("Open the upload history window to view and manage your uploads"));
-    connect(m_viewUploadHistoryBtn,
-            &QPushButton::clicked,
-            this,
-            &GeneralConf::openUploadHistory);
-    buttonsLayout->addWidget(m_viewUploadHistoryBtn);
-
-    m_cleanupHistoryBtn = new QPushButton(tr("Cleanup Invalid Records"), this);
-    m_cleanupHistoryBtn->setToolTip(
-      tr("Remove all deleted and expired records from history"));
-    connect(m_cleanupHistoryBtn,
-            &QPushButton::clicked,
-            this,
-            &GeneralConf::cleanupInvalidHistoryRecords);
-    buttonsLayout->addWidget(m_cleanupHistoryBtn);
-
-    buttonsLayout->addStretch();
-    vboxLayout->addLayout(buttonsLayout);
+    vboxLayout->addWidget(m_uploadHistoryMax);
 }
 
 void GeneralConf::initUploadClientSecret()
@@ -665,43 +630,6 @@ void GeneralConf::uploadClientKeyEdited()
 void GeneralConf::uploadHistoryMaxChanged(int max)
 {
     ConfigHandler().setUploadHistoryMax(max);
-}
-
-void GeneralConf::openUploadHistory()
-{
-    static UploadHistory* historyWidget = nullptr;
-    if (historyWidget == nullptr) {
-        historyWidget = new UploadHistory;
-        historyWidget->loadHistory();
-        connect(historyWidget, &QObject::destroyed, this, []() {
-            historyWidget = nullptr;
-        });
-    }
-
-    historyWidget->show();
-    historyWidget->reload();
-    QRect position = historyWidget->frameGeometry();
-    QScreen* currentScreen = QGuiApplication::screenAt(QCursor::pos());
-    if (currentScreen) {
-        position.moveCenter(currentScreen->availableGeometry().center());
-        historyWidget->move(position.topLeft());
-    }
-}
-
-void GeneralConf::cleanupInvalidHistoryRecords()
-{
-    int cleaned = ImgUploaderManager::instance()->cleanupInvalidRecords();
-
-    if (cleaned > 0) {
-        QMessageBox::information(
-          this,
-          tr("Cleanup Complete"),
-          tr("Removed %1 invalid record(s) from history.")
-            .arg(cleaned));
-    } else {
-        QMessageBox::information(
-          this, tr("Cleanup Complete"), tr("No invalid records found."));
-    }
 }
 
 void GeneralConf::initUndoLimit()

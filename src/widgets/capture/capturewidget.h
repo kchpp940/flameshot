@@ -13,6 +13,7 @@
 
 #include "tools/capturecontext.h"
 #include "tools/capturetool.h"
+#include "tools/toolstate.h"
 #include "utils/confighandler.h"
 #include "widgets/capture/buttonhandler.h"
 #include "widgets/capture/capturetoolbutton.h"
@@ -63,10 +64,6 @@ public slots:
     bool commitCurrentTool();
     void deleteToolWidgetOrClose();
 
-signals:
-    void colorChanged(const QColor& c);
-    void toolSizeChanged(int size);
-
 private slots:
     void undo();
     void redo();
@@ -82,9 +79,11 @@ private slots:
     void handleButtonLeftClick(CaptureToolButton* b);
     void handleButtonRightClick(CaptureToolButton* b);
     void setDrawColor(const QColor& c);
-    void onToolSizeChanged(int size);
     void onToolSizeSettled(int size);
     void updateActiveLayer(int layer);
+
+    void onToolStateColorChanged(const QColor& c);
+    void onToolStateToolSizeChanged(int size);
     void onMoveCaptureToolUp(int captureToolIndex);
     void onMoveCaptureToolDown(int captureToolIndex);
     void selectAll();
@@ -160,6 +159,9 @@ private:
 
     ////////////////////////////////////////
     // Class members
+
+    // Unified tool state management
+    ToolState* m_toolState;
 
     // Context information
     CaptureContext m_context;

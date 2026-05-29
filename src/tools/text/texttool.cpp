@@ -4,6 +4,7 @@
 #include "texttool.h"
 #include "tools/text/textconfig.h"
 #include "tools/text/textwidget.h"
+#include "tools/toolstate.h"
 #include "utils/confighandler.h"
 
 #define BASE_POINT_SIZE 8
@@ -12,6 +13,7 @@
 TextTool::TextTool(QObject* parent)
   : CaptureTool(parent)
   , m_size(1)
+  , m_toolState(nullptr)
 {
     QString fontFamily = ConfigHandler().fontFamily();
     if (!fontFamily.isEmpty()) {
@@ -249,8 +251,12 @@ void TextTool::drawMove(const QPoint& point)
 
 void TextTool::drawStart(const CaptureContext& context)
 {
-    m_color = context.color;
-    m_size = context.toolSize;
+    m_color = context.color();
+    m_size = context.toolSize();
+    m_toolState = context.toolState;
+    if (m_toolState) {
+        m_font = m_toolState->font();
+    }
     emit requestAction(REQ_ADD_CHILD_WIDGET);
 }
 
@@ -287,6 +293,9 @@ void TextTool::updateFamily(const QString& text)
     if (m_textOld.isEmpty()) {
         ConfigHandler().setFontFamily(m_font.family());
     }
+    if (m_toolState) {
+        m_toolState->setFont(m_font);
+    }
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -295,6 +304,9 @@ void TextTool::updateFamily(const QString& text)
 void TextTool::updateFontUnderline(const bool underlined)
 {
     m_font.setUnderline(underlined);
+    if (m_toolState) {
+        m_toolState->setFont(m_font);
+    }
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -303,6 +315,9 @@ void TextTool::updateFontUnderline(const bool underlined)
 void TextTool::updateFontStrikeOut(const bool strikeout)
 {
     m_font.setStrikeOut(strikeout);
+    if (m_toolState) {
+        m_toolState->setFont(m_font);
+    }
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -311,6 +326,9 @@ void TextTool::updateFontStrikeOut(const bool strikeout)
 void TextTool::updateFontWeight(const QFont::Weight weight)
 {
     m_font.setWeight(weight);
+    if (m_toolState) {
+        m_toolState->setFont(m_font);
+    }
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
@@ -319,6 +337,9 @@ void TextTool::updateFontWeight(const QFont::Weight weight)
 void TextTool::updateFontItalic(const bool italic)
 {
     m_font.setItalic(italic);
+    if (m_toolState) {
+        m_toolState->setFont(m_font);
+    }
     if (m_widget != nullptr) {
         m_widget->setFont(m_font);
     }
