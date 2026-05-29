@@ -64,10 +64,8 @@ target_sources(
           abstracttwopointtool.cpp
           capturecontext.cpp
           toolfactory.cpp
-          toolstate.cpp
           abstractactiontool.h
           abstractpathtool.h
           abstracttwopointtool.h
           capturetool.h
-          toolfactory.h
-          toolstate.h)
+          toolfactory.h)

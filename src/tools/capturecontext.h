@@ -10,24 +10,29 @@
 #include <QPoint>
 #include <QRect>
 
-class ToolState;
-
 struct CaptureContext
 {
-    QColor color() const;
-    int toolSize() const;
-
+    // screenshot with modifications
     QPixmap screenshot;
+    // unmodified screenshot
     QPixmap origScreenshot;
+    // Selection area
     QRect selection;
+    // Selected tool color
+    QColor color;
+    // Path where the content has to be saved
     QString savePath;
+    // Offset of the capture widget based on the system's screen (top-left)
     QPoint widgetOffset;
+    // Mouse position inside the widget
     QPoint mousePos;
+    // Size of the active tool
+    int toolSize;
+    // Current circle count
     int circleCount;
+    // Mode of the capture widget
     bool fullscreen;
     CaptureRequest request = CaptureRequest::GRAPHICAL_MODE;
-
-    ToolState* toolState = nullptr;
 
     QPixmap selectedScreenshotArea() const;
 };

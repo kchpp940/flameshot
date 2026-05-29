@@ -2,6 +2,7 @@ target_sources(flameshot PRIVATE
     flameshot.h
     flameshotdaemon.h
     qguiappcurrentscreen.h
+    captureexportpipeline.h
 )
 
 target_sources(flameshot PRIVATE
@@ -9,6 +10,7 @@ target_sources(flameshot PRIVATE
     flameshot.cpp
     flameshotdaemon.cpp
     qguiappcurrentscreen.cpp
+    captureexportpipeline.cpp
 )
 
 if (UNIX AND NOT APPLE)

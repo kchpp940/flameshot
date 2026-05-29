@@ -4,7 +4,6 @@
 #pragma once
 
 #include "QtColorWidgets/color_wheel.hpp"
-#include "tools/toolstate.h"
 #include <QSpinBox>
 #include <QWidget>
 
@@ -27,11 +26,11 @@ class SidePanelWidget : public QWidget
     friend class QColorPickingEventFilter;
 
 public:
-    explicit SidePanelWidget(QPixmap* p,
-                             ToolState* toolState,
-                             QWidget* parent = nullptr);
+    explicit SidePanelWidget(QPixmap* p, QWidget* parent = nullptr);
 
 signals:
+    void colorChanged(const QColor& color);
+    void toolSizeChanged(int size);
     void togglePanel();
     void showPanel();
     void hidePanel();
@@ -39,23 +38,18 @@ signals:
     void gridSizeChanged(int size);
 
 public slots:
+    void onToolSizeChanged(int tool);
+    void onColorChanged(const QColor& color);
     void startColorGrab();
 
 private slots:
     void onColorGrabFinished();
     void onColorGrabAborted();
     void onTemporaryColorUpdated(const QColor& color);
-    void onToolStateColorChanged(const QColor& color);
-    void onToolStateToolSizeChanged(int size);
-    void onColorWheelColorChanged(const QColor& color);
-    void onToolSizeSpinValueChanged(int size);
-    void onToolSizeSliderValueChanged(int size);
-    void onColorHexEditingFinished();
 
 private:
     void finalizeGrab();
     void updateColorNoWheel(const QColor& color);
-    void updateToolSizeWidgets(int size);
 
     bool eventFilter(QObject* obj, QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
@@ -67,12 +61,11 @@ private:
     QLabel* m_colorLabel;
     QLineEdit* m_colorHex;
     QPixmap* m_pixmap;
+    QColor m_color;
     QColor m_revertColor;
     QSpinBox* m_toolSizeSpin;
     QSlider* m_toolSizeSlider;
+    int m_toolSize{};
     QCheckBox* m_gridCheck{ nullptr };
     QSpinBox* m_gridSizeSpin{ nullptr };
-
-    ToolState* m_toolState;
-    bool m_updatingFromToolState;
 };

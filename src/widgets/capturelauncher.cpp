@@ -7,10 +7,8 @@
 #include "core/flameshot.h"
 #include "core/qguiappcurrentscreen.h"
 #include "utils/globalvalues.h"
-#include "utils/screenshotsaver.h"
 
 #include <QGuiApplication>
-#include <QMimeData>
 #include <QScreen>
 
 // https://github.com/KDE/spectacle/blob/941c1a517be82bed25d1254ebd735c29b0d2951c/src/Gui/KSWidget.cpp
@@ -158,8 +156,13 @@ void CaptureLauncher::startCapture()
     auto const secondsToMilliseconds = 1000;
     auto mode = static_cast<CaptureRequest::CaptureMode>(
       ui->captureType->currentData().toInt());
+    CaptureRequest::ExportTask tasks = CaptureRequest::NO_TASK;
+    if (mode == CaptureRequest::FULLSCREEN_MODE) {
+        tasks = CaptureRequest::SAVE;
+    }
     CaptureRequest req(
-      mode, additionalDelayToHideUI + delaySeconds * secondsToMilliseconds);
+      mode, additionalDelayToHideUI + delaySeconds * secondsToMilliseconds,
+      {}, tasks);
 
     if (mode == CaptureRequest::CaptureMode::GRAPHICAL_MODE) {
         req.setInitialSelection(QRect(ui->screenshotX->text().toInt(),
@@ -214,13 +217,7 @@ void CaptureLauncher::onCaptureTaken(QPixmap const& screenshot)
     disconnectCaptureSlots();
     m_countdownTimer->stop();
     ui->countdownLabel->setVisible(false);
-
-    auto mode = static_cast<CaptureRequest::CaptureMode>(
-      ui->captureType->currentData().toInt());
-
-    if (mode == CaptureRequest::FULLSCREEN_MODE) {
-        saveToFilesystemGUI(screenshot);
-    }
+    Q_UNUSED(screenshot);
     ui->launchButton->setEnabled(true);
 }
 

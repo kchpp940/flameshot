@@ -20,7 +20,6 @@ public:
     void move(const QPoint& mousePos) override;
     const QPoint* pos() override;
     int size() const override { return m_thickness; };
-    QColor color() const override { return m_color; };
 
 public slots:
     void drawEnd(const QPoint& p) override;

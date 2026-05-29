@@ -20,7 +20,7 @@ public:
     void move(const QPoint& pos) override;
     const QPoint* pos() override;
     int size() const override { return m_thickness; };
-    QColor color() const override { return m_color; };
+    const QColor& color() { return m_color; };
     const QPair<QPoint, QPoint> points() const { return m_points; };
     void paintMousePreview(QPainter& painter,
                            const CaptureContext& context) override;

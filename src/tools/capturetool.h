@@ -201,7 +201,6 @@ public slots:
     // Called when the size the tool size is changed by the user.
     virtual void onSizeChanged(int size) = 0;
     virtual int size() const { return -1; };
-    virtual QColor color() const { return QColor(); };
 
 private:
     unsigned int m_count;

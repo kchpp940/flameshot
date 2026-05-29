@@ -48,23 +48,17 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
 #include "utils/screengrabber.h"
-#include "utils/screenshotsaver.h"
 #include "widgets/capture/capturewidget.h"
 #include "widgets/capturelauncher.h"
 #include "widgets/infowindow.h"
 
 #ifdef ENABLE_IMGUR
-#include "tools/imgupload/imguploadermanager.h"
-#include "tools/imgupload/storages/imguploaderbase.h"
-#include "widgets/imguploaddialog.h"
 #include "widgets/uploadhistory.h"
 #endif
 
 #include <QApplication>
-#include <QBuffer>
 #include <QDebug>
 #include <QDesktopServices>
-#include <QFile>
 #include <QMessageBox>
 #include <QThread>
 #include <QTimer>
@@ -77,6 +71,7 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 
 Flameshot::Flameshot()
   : m_haveExternalWidget(false)
+  , m_exportPipeline(new CaptureExportPipeline(this))
   , m_captureWindow(nullptr)
 #if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
   , m_HotkeyScreenshotCapture(nullptr)
@@ -85,6 +80,15 @@ Flameshot::Flameshot()
   , m_HotkeyScreenshotHistory(nullptr)
 #endif
 {
+    connect(m_exportPipeline,
+            &CaptureExportPipeline::captureTaken,
+            this,
+            &Flameshot::captureTaken);
+    connect(m_exportPipeline,
+            &CaptureExportPipeline::captureFailed,
+            this,
+            &Flameshot::captureFailed);
+
     QString StyleSheet = CaptureButton::globalStyleSheet();
     qApp->setStyleSheet(StyleSheet);
 
@@ -450,76 +454,7 @@ void Flameshot::exportCapture(const QPixmap& capture,
                               QRect& selection,
                               const CaptureRequest& req)
 {
-    using CR = CaptureRequest;
-    int tasks = req.tasks(), mode = req.captureMode();
-    QString path = req.path();
-
-    if (tasks & CR::PRINT_GEOMETRY) {
-        QTextStream(stdout)
-          << selection.width() << "x" << selection.height() << "+"
-          << selection.x() << "+" << selection.y() << "\n";
-    }
-
-    if (tasks & CR::PRINT_RAW) {
-        QByteArray byteArray;
-        QBuffer buffer(&byteArray);
-        capture.save(&buffer, "PNG");
-        if (QFile file; file.open(stdout, QIODevice::WriteOnly)) {
-            file.write(byteArray);
-            file.close();
-        }
-    }
-
-    if (tasks & CR::SAVE) {
-        if (req.path().isEmpty()) {
-            saveToFilesystemGUI(capture);
-        } else {
-            saveToFilesystem(capture, path);
-        }
-    }
-
-    if (tasks & CR::COPY) {
-        FlameshotDaemon::copyToClipboard(capture);
-    }
-
-    if (tasks & CR::PIN) {
-        FlameshotDaemon::createPin(capture, selection);
-        if (mode == CR::SCREEN_MODE || mode == CR::FULLSCREEN_MODE) {
-            AbstractLogger::info()
-              << QObject::tr("Full screen screenshot pinned to screen");
-        }
-    }
-
-#ifdef ENABLE_IMGUR
-    if (tasks & CR::UPLOAD) {
-        if (!ConfigHandler().uploadWithoutConfirmation()) {
-            auto* dialog = new ImgUploadDialog();
-            if (dialog->exec() == QDialog::Rejected) {
-                return;
-            }
-        }
-
-        ImgUploaderBase* widget = ImgUploaderManager().uploader(capture);
-        widget->show();
-        widget->activateWindow();
-        // NOTE: lambda can't capture 'this' because it might be destroyed later
-        CR::ExportTask tasks = tasks;
-        QObject::connect(
-          widget, &ImgUploaderBase::uploadOk, [=, this](const QUrl& url) {
-              if (ConfigHandler().copyURLAfterUpload()) {
-                  if (!(tasks & CR::COPY)) {
-                      FlameshotDaemon::copyToClipboard(
-                        url.toString(), tr("URL copied to clipboard."));
-                  }
-                  widget->showPostUploadDialog();
-              }
-          });
-    }
-#endif
-
-    if (!(tasks & CR::UPLOAD)) {
-        emit captureTaken(capture);
-    }
+    m_exportPipeline->execute(capture, selection, req);
 }
 
 void Flameshot::setExternalWidget(bool b)

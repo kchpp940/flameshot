@@ -15,7 +15,6 @@
 #include "core/flameshot.h"
 #include "core/qguiappcurrentscreen.h"
 #include "tools/copy/copytool.h"
-#include "tools/text/texttool.h"
 #include "utils/abstractlogger.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
@@ -55,7 +54,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
                              bool fullScreen,
                              QWidget* parent)
   : QWidget(parent)
-  , m_toolState(new ToolState(this))
   , m_toolSizeByKeyboard(0)
   , m_mouseIsClicked(false)
   , m_captureDone(false)
@@ -84,10 +82,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
 {
     m_undoStack.setUndoLimit(ConfigHandler().undoLimit());
     m_context.circleCount = 1;
-    m_context.toolState = m_toolState;
-
-    connect(m_toolState, &ToolState::colorChanged, this, &CaptureWidget::onToolStateColorChanged);
-    connect(m_toolState, &ToolState::toolSizeChanged, this, &CaptureWidget::onToolStateToolSizeChanged);
 
     // Base config of the widget
     m_eventFilter = new HoverEventFilter(this);
@@ -255,11 +249,19 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
             });
     m_colorPicker->hide();
 
+    // Init tool size sigslots
+    connect(this,
+            &CaptureWidget::toolSizeChanged,
+            this,
+            &CaptureWidget::onToolSizeChanged);
+
     m_notifierBox->hide();
     connect(m_notifierBox, &NotifierBox::hidden, this, [this]() {
+        // Show cursor if it was hidden while adjusting tool size
         updateCursor();
         m_toolSizeByKeyboard = 0;
-        onToolSizeSettled(m_toolState->toolSize());
+        onToolSizeChanged(m_context.toolSize);
+        onToolSizeSettled(m_context.toolSize);
     });
 
     m_config.checkAndHandleError();
@@ -817,12 +819,12 @@ bool CaptureWidget::startDrawObjectTool(const QPoint& pos)
         }
         m_activeTool = m_activeButton->tool()->copy(this);
 
-        connect(m_toolState,
-                &ToolState::colorChanged,
+        connect(this,
+                &CaptureWidget::colorChanged,
                 m_activeTool,
                 &CaptureTool::onColorChanged);
-        connect(m_toolState,
-                &ToolState::toolSizeChanged,
+        connect(this,
+                &CaptureWidget::toolSizeChanged,
                 m_activeTool,
                 &CaptureTool::onSizeChanged);
         connect(m_activeTool,
@@ -863,8 +865,12 @@ int CaptureWidget::selectToolItemAtPos(const QPoint& pos)
         if (!toolItem ||
             (toolItem && !toolItem->boundingRect().contains(pos))) {
             activeLayerIndex = m_captureToolObjects.find(pos, size());
+            int oldToolSize = m_context.toolSize;
             m_panel->setActiveLayer(activeLayerIndex);
             drawObjectSelection();
+            if (oldToolSize != m_context.toolSize) {
+                emit toolSizeChanged(m_context.toolSize);
+            }
         }
     }
     return activeLayerIndex;
@@ -1028,13 +1034,13 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
     if (e->button() == Qt::LeftButton && m_colorPicker->isVisible()) {
         // Color picker
         if (m_colorPicker->isVisible() && m_panel->activeLayerIndex() >= 0 &&
-            m_toolState->color().isValid()) {
+            m_context.color.isValid()) {
             pushObjectsStateToUndoStack();
         }
         m_colorPicker->setNewColor();
         m_colorPicker->hide();
-        if (!m_toolState->color().isValid()) {
-            m_toolState->setColor(ConfigHandler().drawColor());
+        if (!m_context.color.isValid()) {
+            m_context.color = ConfigHandler().drawColor();
             m_panel->show();
         }
     } else if (m_mouseIsClicked) {
@@ -1068,8 +1074,9 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
  */
 void CaptureWidget::setToolSize(int size)
 {
-    int boundedSize = qBound(1, size, maxToolSize);
-    m_toolState->setToolSize(boundedSize);
+    int oldSize = m_context.toolSize;
+    m_context.toolSize = qBound(1, size, maxToolSize);
+    updateTool(activeButtonTool());
 
     QScreen* topLeftScreen = QGuiAppCurrentScreen().currentScreen();
     QPoint topLeft(0, 0);
@@ -1083,7 +1090,11 @@ void CaptureWidget::setToolSize(int size)
     }
     int offset = m_notifierBox->width() / 4;
     m_notifierBox->move(mapFromGlobal(topLeft) + QPoint(offset, offset));
-    m_notifierBox->showMessage(QString::number(boundedSize));
+    m_notifierBox->showMessage(QString::number(m_context.toolSize));
+
+    if (m_context.toolSize != oldSize) {
+        emit toolSizeChanged(m_context.toolSize);
+    }
 }
 
 void CaptureWidget::keyPressEvent(QKeyEvent* e)
@@ -1095,7 +1106,7 @@ void CaptureWidget::keyPressEvent(QKeyEvent* e)
                e->modifiers() == Qt::KeypadModifier)) { // digit received
         m_toolSizeByKeyboard = 10 * m_toolSizeByKeyboard + digit;
         setToolSize(m_toolSizeByKeyboard);
-        if (m_toolState->toolSize() != m_toolSizeByKeyboard) {
+        if (m_context.toolSize != m_toolSizeByKeyboard) {
             // The tool size was out of range and was clipped by setToolSize
             m_toolSizeByKeyboard = 0;
         }
@@ -1155,7 +1166,7 @@ void CaptureWidget::wheelEvent(QWheelEvent* e)
         }
     }
 
-    setToolSize(m_toolState->toolSize() + toolSizeOffset);
+    setToolSize(m_context.toolSize + toolSizeOffset);
 }
 
 void CaptureWidget::resizeEvent(QResizeEvent* e)
@@ -1186,10 +1197,13 @@ void CaptureWidget::changeEvent(QEvent* e)
 
 void CaptureWidget::initContext(bool fullscreen, const CaptureRequest& req)
 {
+    m_context.color = m_config.drawColor();
     m_context.widgetOffset = mapToGlobal(QPoint(0, 0));
     m_context.mousePos = mapFromGlobal(QCursor::pos());
+    m_context.toolSize = m_config.drawThickness();
     m_context.fullscreen = fullscreen;
 
+    // initialize m_context.request
     m_context.request = req;
 }
 
@@ -1251,7 +1265,23 @@ void CaptureWidget::initPanel()
             this,
             &CaptureWidget::onMoveCaptureToolDown);
 
-    m_sidePanel = new SidePanelWidget(&m_context.screenshot, m_toolState, this);
+    m_sidePanel = new SidePanelWidget(&m_context.screenshot, this);
+    connect(m_sidePanel,
+            &SidePanelWidget::colorChanged,
+            this,
+            &CaptureWidget::setDrawColor);
+    connect(m_sidePanel,
+            &SidePanelWidget::toolSizeChanged,
+            this,
+            &CaptureWidget::onToolSizeChanged);
+    connect(this,
+            &CaptureWidget::colorChanged,
+            m_sidePanel,
+            &SidePanelWidget::onColorChanged);
+    connect(this,
+            &CaptureWidget::toolSizeChanged,
+            m_sidePanel,
+            &SidePanelWidget::onToolSizeChanged);
     connect(m_sidePanel,
             &SidePanelWidget::togglePanel,
             m_panel,
@@ -1268,6 +1298,9 @@ void CaptureWidget::initPanel()
             &SidePanelWidget::gridSizeChanged,
             this,
             &CaptureWidget::onGridSizeChanged);
+    // TODO replace with a CaptureWidget signal
+    emit m_sidePanel->colorChanged(m_context.color);
+    emit toolSizeChanged(m_context.toolSize);
     m_panel->pushWidget(m_sidePanel);
 
     // Fill undo/redo/history list widget
@@ -1391,7 +1424,8 @@ void CaptureWidget::setState(CaptureToolButton* b)
             m_activeButton->setColor(m_uiColor);
             m_activeButton = nullptr;
         }
-        m_toolState->setActiveToolType(activeButtonToolType());
+        m_context.toolSize = ConfigHandler().toolSize(activeButtonToolType());
+        emit toolSizeChanged(m_context.toolSize);
         updateCursor();
         updateSelectionState();
         updateTool(b->tool());
@@ -1454,10 +1488,10 @@ void CaptureWidget::handleToolSignal(CaptureTool::Request r)
             }
             break;
         case CaptureTool::REQ_INCREASE_TOOL_SIZE:
-            setToolSize(m_toolState->toolSize() + 1);
+            setToolSize(m_context.toolSize + 1);
             break;
         case CaptureTool::REQ_DECREASE_TOOL_SIZE:
-            setToolSize(m_toolState->toolSize() - 1);
+            setToolSize(m_context.toolSize - 1);
             break;
         default:
             break;
@@ -1469,20 +1503,25 @@ void CaptureWidget::handleToolSignal(CaptureTool::Request r)
  * - Update config options
  * - Update tool object thickness
  */
-void CaptureWidget::onToolStateToolSizeChanged(int t)
+void CaptureWidget::onToolSizeChanged(int t)
 {
+
+    m_context.toolSize = t;
     CaptureTool* tool = activeButtonTool();
     if (tool && tool->showMousePreview()) {
         setCursor(Qt::BlankCursor);
         tool->onSizeChanged(t);
     }
 
+    // update tool size of object being drawn
     if (m_activeTool != nullptr) {
         updateTool(m_activeTool);
     }
 
+    // update tool size of selected object
     auto toolItem = activeToolObject();
     if (toolItem) {
+        // Change thickness
         toolItem->onSizeChanged(t);
         if (!m_existingObjectIsChanged) {
             m_captureToolObjectsBackup = m_captureToolObjects;
@@ -1492,39 +1531,32 @@ void CaptureWidget::onToolStateToolSizeChanged(int t)
         updateTool(toolItem);
     }
 
+    // Force a repaint to prevent artifacting
     this->repaint();
 }
 
 void CaptureWidget::onToolSizeSettled(int size)
 {
-    m_toolState->saveCurrentToolSize();
+    m_config.setToolSize(activeButtonToolType(), size);
 }
 
 void CaptureWidget::setDrawColor(const QColor& c)
 {
-    if (c.isValid()) {
-        m_toolState->setColor(c);
-    }
-}
+    m_context.color = c;
+    if (m_context.color.isValid()) {
+        ConfigHandler().setDrawColor(m_context.color);
+        emit colorChanged(c);
+        // Update mouse preview
+        updateTool(activeButtonTool());
 
-void CaptureWidget::onToolStateColorChanged(const QColor& c)
-{
-    ConfigHandler().setDrawColor(c);
-
-    updateTool(activeButtonTool());
-
-    auto toolItem = activeToolObject();
-    if (toolItem) {
-        toolItem->onColorChanged(c);
-        if (!m_existingObjectIsChanged) {
-            m_captureToolObjectsBackup = m_captureToolObjects;
-            m_existingObjectIsChanged = true;
+        // change color for the active tool
+        auto toolItem = activeToolObject();
+        if (toolItem) {
+            // Change color
+            toolItem->onColorChanged(c);
+            drawToolsData();
         }
-        drawToolsData();
-        updateTool(toolItem);
     }
-
-    this->repaint();
 }
 
 void CaptureWidget::updateActiveLayer(int layer)
@@ -1688,8 +1720,12 @@ void CaptureWidget::initShortcuts()
 
 void CaptureWidget::deleteCurrentTool()
 {
+    int oldToolSize = m_context.toolSize;
     m_panel->slotButtonDelete(true);
     drawObjectSelection();
+    if (oldToolSize != m_context.toolSize) {
+        emit toolSizeChanged(m_context.toolSize);
+    }
 }
 
 void CaptureWidget::updateSizeIndicator()
@@ -1772,12 +1808,12 @@ void CaptureWidget::pushToolToStack()
 {
     // append current tool to the new state
     if (m_activeTool && m_activeButton) {
-        disconnect(m_toolState,
-                   &ToolState::colorChanged,
+        disconnect(this,
+                   &CaptureWidget::colorChanged,
                    m_activeTool,
                    &CaptureTool::onColorChanged);
-        disconnect(m_toolState,
-                   &ToolState::toolSizeChanged,
+        disconnect(this,
+                   &CaptureWidget::toolSizeChanged,
                    m_activeTool,
                    &CaptureTool::onSizeChanged);
         if (m_panel->toolWidget()) {
@@ -1822,23 +1858,9 @@ void CaptureWidget::drawObjectSelection()
     if (toolItem && !toolItem->editMode()) {
         QPainter painter(&m_context.screenshot);
         toolItem->drawObjectSelection(painter);
-
-        if (toolItem->size() >= 0 && toolItem->size() != m_toolState->toolSize()) {
-            m_toolState->setToolSize(toolItem->size());
-        }
-        if (toolItem->color().isValid() && toolItem->color() != m_toolState->color()) {
-            m_toolState->setColor(toolItem->color());
-        }
-        if (toolItem->type() == CaptureTool::TYPE_TEXT) {
-            auto* textTool = qobject_cast<TextTool*>(toolItem.data());
-            if (textTool && textTool->font() != m_toolState->font()) {
-                m_toolState->setFont(textTool->font());
-            }
-        }
-        if (toolItem->type() == CaptureTool::TYPE_PIXELATE) {
-            if (toolItem->size() >= 0 && toolItem->size() != m_toolState->pixelateLevel()) {
-                m_toolState->setPixelateLevel(toolItem->size());
-            }
+        // TODO move this elsewhere
+        if (m_context.toolSize != toolItem->size()) {
+            m_context.toolSize = toolItem->size();
         }
         if (activeToolObject() && m_activeButton) {
             uncheckActiveTool();
