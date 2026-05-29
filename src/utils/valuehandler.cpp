@@ -1,6 +1,6 @@
 #include "valuehandler.h"
 #include "tools/capturetool.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/screengrabber.h"
 #include "widgets/colorpickerwidget.h"
 
@@ -286,7 +286,7 @@ bool FilenamePattern::check(const QVariant&)
 
 QVariant FilenamePattern::fallback()
 {
-    return ConfigManager::instance()->filenamePatternDefault();
+    return ConfigHandler().filenamePatternDefault();
 }
 
 QVariant FilenamePattern::process(const QVariant& val)
@@ -444,7 +444,7 @@ QVariant UserColors::process(const QVariant& val)
 
 QVariant UserColors::fallback()
 {
-    if (ConfigManager::instance()->predefinedColorPaletteLarge()) {
+    if (ConfigHandler().predefinedColorPaletteLarge()) {
         return QVariant::fromValue(
           ColorPickerWidget::getDefaultLargeColorPalette());
     } else {

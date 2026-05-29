@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "imguruploader.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/filenamehandler.h"
 #include "utils/history.h"
 #include "widgets/loadspinner.h"
@@ -92,7 +92,7 @@ void ImgurUploader::upload()
                       "application/application/x-www-form-urlencoded");
     request.setRawHeader("Authorization",
                          QStringLiteral("Client-ID %1")
-                           .arg(ConfigManager::instance()->uploadConfig().uploadClientSecret)
+                           .arg(ConfigHandler().uploadClientSecret())
                            .toUtf8());
 
     m_NetworkAM->post(request, byteArray);

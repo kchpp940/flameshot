@@ -138,6 +138,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
 %{_datadir}/icons/hicolor/*/apps/*.png
 %{_datadir}/icons/hicolor/scalable/apps/*.svg
 %{_mandir}/man1/%{name}.1*
+%{_datadir}/%{name}/flameshot_install_manifest.txt
 
 %changelog
 * Mon May 18 2026 Jeremy Borgman <borgman.jeremy@pm.me> - 14.0.rc2

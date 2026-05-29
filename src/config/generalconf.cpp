@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "generalconf.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -86,62 +86,55 @@ GeneralConf::GeneralConf(QWidget* parent)
 
 void GeneralConf::_updateComponents(bool allowEmptySavePath)
 {
-    ConfigManager* config = ConfigManager::instance();
-
-    auto postCaptureConfig = config->postCaptureActionConfig();
-    auto savePathConfig = config->savePathConfig();
-    auto trayConfig = config->trayConfig();
-    auto uploadConfig = config->uploadConfig();
-    auto editorConfig = config->editorToolConfig();
-
-    m_helpMessage->setChecked(config->value("showHelp").toBool());
-    m_sidePanelButton->setChecked(config->value("showSidePanelButton").toBool());
-    m_sysNotifications->setChecked(postCaptureConfig.showDesktopNotification);
-    m_abortNotifications->setChecked(postCaptureConfig.showAbortNotification);
-    m_autostart->setChecked(config->value("startupLaunch").toBool());
-    m_saveAfterCopy->setChecked(postCaptureConfig.saveAfterCopy);
-    m_copyPathAfterSave->setChecked(postCaptureConfig.copyPathAfterSave);
-    m_antialiasingPinZoom->setChecked(config->value("antialiasingPinZoom").toBool());
-    m_useJpgForClipboard->setChecked(postCaptureConfig.useJpgForClipboard);
-    m_copyOnDoubleClick->setChecked(config->value("copyOnDoubleClick").toBool());
+    ConfigHandler config;
+    m_helpMessage->setChecked(config.showHelp());
+    m_sidePanelButton->setChecked(config.showSidePanelButton());
+    m_sysNotifications->setChecked(config.showDesktopNotification());
+    m_abortNotifications->setChecked(config.showAbortNotification());
+    m_autostart->setChecked(config.startupLaunch());
+    m_saveAfterCopy->setChecked(config.saveAfterCopy());
+    m_copyPathAfterSave->setChecked(config.copyPathAfterSave());
+    m_antialiasingPinZoom->setChecked(config.antialiasingPinZoom());
+    m_useJpgForClipboard->setChecked(config.useJpgForClipboard());
+    m_copyOnDoubleClick->setChecked(config.copyOnDoubleClick());
 #ifdef ENABLE_IMGUR
-    m_uploadWithoutConfirmation->setChecked(uploadConfig.uploadWithoutConfirmation);
-    m_copyURLAfterUpload->setChecked(uploadConfig.copyURLAfterUpload);
+    m_uploadWithoutConfirmation->setChecked(config.uploadWithoutConfirmation());
+    m_copyURLAfterUpload->setChecked(config.copyURLAfterUpload());
     m_historyConfirmationToDelete->setChecked(
-      uploadConfig.historyConfirmationToDelete);
+      config.historyConfirmationToDelete());
 
-    m_uploadHistoryMax->setValue(uploadConfig.uploadHistoryMax);
+    m_uploadHistoryMax->setValue(config.uploadHistoryMax());
 #endif
 #if !defined(DISABLE_UPDATE_CHECKER)
-    m_checkForUpdates->setChecked(config->value("checkForUpdates").toBool());
+    m_checkForUpdates->setChecked(config.checkForUpdates());
 #endif
-    m_allowMultipleGuiInstances->setChecked(config->value("allowMultipleGuiInstances").toBool());
-    m_showMagnifier->setChecked(config->value("showMagnifier").toBool());
-    m_squareMagnifier->setChecked(config->value("squareMagnifier").toBool());
-    m_saveLastRegion->setChecked(savePathConfig.saveLastRegion);
-    m_reverseArrow->setChecked(editorConfig.reverseArrow);
-    m_autoCloseIdleDaemon->setChecked(config->value("autoCloseIdleDaemon").toBool());
+    m_allowMultipleGuiInstances->setChecked(config.allowMultipleGuiInstances());
+    m_showMagnifier->setChecked(config.showMagnifier());
+    m_squareMagnifier->setChecked(config.squareMagnifier());
+    m_saveLastRegion->setChecked(config.saveLastRegion());
+    m_reverseArrow->setChecked(config.reverseArrow());
+    m_autoCloseIdleDaemon->setChecked(config.autoCloseIdleDaemon());
     m_predefinedColorPaletteLarge->setChecked(
-      config->value("predefinedColorPaletteLarge").toBool());
-    m_showStartupLaunchMessage->setChecked(trayConfig.showStartupLaunchMessage);
-    m_showQuitPrompt->setChecked(trayConfig.showQuitPrompt);
-    m_screenshotPathFixedCheck->setChecked(savePathConfig.savePathFixed);
-    m_undoLimit->setValue(config->value("undoLimit").toInt());
+      config.predefinedColorPaletteLarge());
+    m_showStartupLaunchMessage->setChecked(config.showStartupLaunchMessage());
+    m_showQuitPrompt->setChecked(config.showQuitPrompt());
+    m_screenshotPathFixedCheck->setChecked(config.savePathFixed());
+    m_undoLimit->setValue(config.undoLimit());
 
-    if (allowEmptySavePath || !savePathConfig.savePath.isEmpty()) {
-        m_savePath->setText(savePathConfig.savePath);
+    if (allowEmptySavePath || !config.savePath().isEmpty()) {
+        m_savePath->setText(config.savePath());
     }
 
-    m_showTray->setChecked(!trayConfig.disabledTrayIcon);
+    m_showTray->setChecked(!config.disabledTrayIcon());
 
 #if !defined(Q_OS_MACOS)
-    m_captureActiveMonitor->setChecked(config->value("captureActiveMonitor").toBool());
+    m_captureActiveMonitor->setChecked(config.captureActiveMonitor());
 #endif
 #if defined(Q_OS_MACOS)
-    m_useNativeFullscreen->setChecked(config->value("useNativeFullscreen").toBool());
+    m_useNativeFullscreen->setChecked(config.useNativeFullscreen());
 #endif
 #if defined(Q_OS_LINUX)
-    m_useX11LegacyScreenshot->setChecked(config->value("useX11LegacyScreenshot").toBool());
+    m_useX11LegacyScreenshot->setChecked(config.useX11LegacyScreenshot());
 #endif
 }
 
@@ -152,55 +145,49 @@ void GeneralConf::updateComponents()
 
 void GeneralConf::saveLastRegion(bool checked)
 {
-    SavePathConfig config = ConfigManager::instance()->savePathConfig();
-    config.saveLastRegion = checked;
-    ConfigManager::instance()->setSavePathConfig(config);
+    ConfigHandler().setSaveLastRegion(checked);
 }
 
 void GeneralConf::showHelpChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("showHelp", checked);
+    ConfigHandler().setShowHelp(checked);
 }
 
 void GeneralConf::showSidePanelButtonChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("showSidePanelButton", checked);
+    ConfigHandler().setShowSidePanelButton(checked);
 }
 
 void GeneralConf::showDesktopNotificationChanged(bool checked)
 {
-    PostCaptureActionConfig config = ConfigManager::instance()->postCaptureActionConfig();
-    config.showDesktopNotification = checked;
-    ConfigManager::instance()->setPostCaptureActionConfig(config);
+    ConfigHandler().setShowDesktopNotification(checked);
 }
 
 void GeneralConf::showAbortNotificationChanged(bool checked)
 {
-    PostCaptureActionConfig config = ConfigManager::instance()->postCaptureActionConfig();
-    config.showAbortNotification = checked;
-    ConfigManager::instance()->setPostCaptureActionConfig(config);
+    ConfigHandler().setShowAbortNotification(checked);
 }
 
 #if !defined(DISABLE_UPDATE_CHECKER)
 void GeneralConf::checkForUpdatesChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("checkForUpdates", checked);
+    ConfigHandler().setCheckForUpdates(checked);
 }
 #endif
 
 void GeneralConf::allowMultipleGuiInstancesChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("allowMultipleGuiInstances", checked);
+    ConfigHandler().setAllowMultipleGuiInstances(checked);
 }
 
 void GeneralConf::autoCloseIdleDaemonChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("autoCloseIdleDaemon", checked);
+    ConfigHandler().setAutoCloseIdleDaemon(checked);
 }
 
 void GeneralConf::autostartChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("startupLaunch", checked);
+    ConfigHandler().setStartupLaunch(checked);
 }
 
 void GeneralConf::importConfiguration()
@@ -218,7 +205,7 @@ void GeneralConf::importConfiguration()
     QString text = decoder(file.readAll());
     file.close();
 
-    QFile config(ConfigManager::instance()->configFilePath());
+    QFile config(ConfigHandler().configFilePath());
     if (!config.open(QFile::WriteOnly)) {
         QMessageBox::about(this, tr("Error"), tr("Unable to write file."));
         return;
@@ -226,8 +213,6 @@ void GeneralConf::importConfiguration()
     QStringEncoder encoder(QStringEncoder::System);
     config.write(encoder(text));
     config.close();
-
-    ConfigManager::instance()->refreshAllDomains();
 }
 
 void GeneralConf::exportFileConfiguration()
@@ -245,7 +230,7 @@ void GeneralConf::exportFileConfiguration()
     if (targetFile.exists()) {
         targetFile.remove();
     }
-    bool ok = QFile::copy(ConfigManager::instance()->configFilePath(), fileName);
+    bool ok = QFile::copy(ConfigHandler().configFilePath(), fileName);
     if (!ok) {
         QMessageBox::about(this, tr("Error"), tr("Unable to write file."));
     }
@@ -262,8 +247,7 @@ void GeneralConf::resetConfiguration()
     if (reply == QMessageBox::Yes) {
         m_savePath->setText(
           QStandardPaths::writableLocation(QStandardPaths::PicturesLocation));
-        ConfigManager::instance()->setDefaultSettings();
-        ConfigManager::instance()->refreshAllDomains();
+        ConfigHandler().setDefaultSettings();
         _updateComponents(true);
     }
 }
@@ -356,9 +340,7 @@ void GeneralConf::initShowTrayIcon()
     m_scrollAreaLayout->addWidget(m_showTray);
 
     connect(m_showTray, &QCheckBox::clicked, this, [](bool checked) {
-        TrayConfig config = ConfigManager::instance()->trayConfig();
-        config.disabledTrayIcon = !checked;
-        ConfigManager::instance()->setTrayConfig(config);
+        ConfigHandler().setDisabledTrayIcon(!checked);
     });
 }
 
@@ -462,29 +444,27 @@ void GeneralConf::initShowStartupLaunchMessage()
 {
     m_showStartupLaunchMessage =
       new QCheckBox(tr("Show welcome message on launch"), this);
+    ConfigHandler config;
     m_showStartupLaunchMessage->setToolTip(
       tr("Show the welcome message box in the middle of the screen while "
          "taking a screenshot"));
     m_scrollAreaLayout->addWidget(m_showStartupLaunchMessage);
 
     connect(m_showStartupLaunchMessage, &QCheckBox::clicked, [](bool checked) {
-        TrayConfig config = ConfigManager::instance()->trayConfig();
-        config.showStartupLaunchMessage = checked;
-        ConfigManager::instance()->setTrayConfig(config);
+        ConfigHandler().setShowStartupLaunchMessage(checked);
     });
 }
 
 void GeneralConf::initShowQuitPrompt()
 {
     m_showQuitPrompt = new QCheckBox(tr("Ask before quit capture"), this);
+    ConfigHandler config;
     m_showQuitPrompt->setToolTip(
       tr("Show the confirmation prompt before ESC quit"));
     m_scrollAreaLayout->addWidget(m_showQuitPrompt);
 
     connect(m_showQuitPrompt, &QCheckBox::clicked, [](bool checked) {
-        TrayConfig config = ConfigManager::instance()->trayConfig();
-        config.showQuitPrompt = checked;
-        ConfigManager::instance()->setTrayConfig(config);
+        ConfigHandler().setShowQuitPrompt(checked);
     });
 }
 
@@ -498,7 +478,7 @@ void GeneralConf::initPredefinedColorPaletteLarge()
 
     connect(
       m_predefinedColorPaletteLarge, &QCheckBox::clicked, [](bool checked) {
-          ConfigManager::instance()->setValue("predefinedColorPaletteLarge", checked);
+          ConfigHandler().setPredefinedColorPaletteLarge(checked);
       });
 }
 void GeneralConf::initCopyOnDoubleClick()
@@ -509,7 +489,7 @@ void GeneralConf::initCopyOnDoubleClick()
     m_scrollAreaLayout->addWidget(m_copyOnDoubleClick);
 
     connect(m_copyOnDoubleClick, &QCheckBox::clicked, [](bool checked) {
-        ConfigManager::instance()->setValue("copyOnDoubleClick", checked);
+        ConfigHandler().setCopyOnDoubleClick(checked);
     });
 }
 
@@ -521,9 +501,7 @@ void GeneralConf::initCopyAndCloseAfterUpload()
     m_scrollAreaLayout->addWidget(m_copyURLAfterUpload);
 
     connect(m_copyURLAfterUpload, &QCheckBox::clicked, [](bool checked) {
-        UploadConfig config = ConfigManager::instance()->uploadConfig();
-        config.copyURLAfterUpload = checked;
-        ConfigManager::instance()->setUploadConfig(config);
+        ConfigHandler().setCopyURLAfterUpload(checked);
     });
 }
 
@@ -547,7 +525,7 @@ void GeneralConf::initSaveAfterCopy()
 
     auto* pathLayout = new QHBoxLayout();
 
-    QString path = ConfigManager::instance()->savePathConfig().savePath;
+    QString path = ConfigHandler().savePath();
     m_savePath = new QLineEdit(path, this);
     m_savePath->setDisabled(true);
     QString foreground = this->palette().windowText().color().name();
@@ -584,7 +562,7 @@ void GeneralConf::initSaveAfterCopy()
     m_setSaveAsFileExtension->addItems(imageFormatList);
 
     int currentIndex =
-      m_setSaveAsFileExtension->findText(ConfigManager::instance()->savePathConfig().saveAsFileExtension);
+      m_setSaveAsFileExtension->findText(ConfigHandler().saveAsFileExtension());
     m_setSaveAsFileExtension->setCurrentIndex(currentIndex);
 
     connect(m_setSaveAsFileExtension,
@@ -598,9 +576,7 @@ void GeneralConf::initSaveAfterCopy()
 
 void GeneralConf::historyConfirmationToDelete(bool checked)
 {
-    UploadConfig config = ConfigManager::instance()->uploadConfig();
-    config.historyConfirmationToDelete = checked;
-    ConfigManager::instance()->setUploadConfig(config);
+    ConfigHandler().setHistoryConfirmationToDelete(checked);
 }
 
 void GeneralConf::initUploadHistoryMax()
@@ -638,7 +614,7 @@ void GeneralConf::initUploadClientSecret()
     QString foreground = this->palette().windowText().color().name();
     m_uploadClientKey->setStyleSheet(
       QStringLiteral("color: %1").arg(foreground));
-    m_uploadClientKey->setText(ConfigManager::instance()->uploadConfig().uploadClientSecret);
+    m_uploadClientKey->setText(ConfigHandler().uploadClientSecret());
     connect(m_uploadClientKey,
             &QLineEdit::editingFinished,
             this,
@@ -648,16 +624,12 @@ void GeneralConf::initUploadClientSecret()
 
 void GeneralConf::uploadClientKeyEdited()
 {
-    UploadConfig config = ConfigManager::instance()->uploadConfig();
-    config.uploadClientSecret = m_uploadClientKey->text();
-    ConfigManager::instance()->setUploadConfig(config);
+    ConfigHandler().setUploadClientSecret(m_uploadClientKey->text());
 }
 
 void GeneralConf::uploadHistoryMaxChanged(int max)
 {
-    UploadConfig config = ConfigManager::instance()->uploadConfig();
-    config.uploadHistoryMax = max;
-    ConfigManager::instance()->setUploadConfig(config);
+    ConfigHandler().setUploadHistoryMax(max);
 }
 
 void GeneralConf::initUndoLimit()
@@ -685,9 +657,7 @@ void GeneralConf::initUndoLimit()
 
 void GeneralConf::undoLimit(int limit)
 {
-    EditorToolConfig config = ConfigManager::instance()->editorToolConfig();
-    config.undoLimit = limit;
-    ConfigManager::instance()->setEditorToolConfig(config);
+    ConfigHandler().setUndoLimit(limit);
 }
 
 void GeneralConf::initUseJpgForClipboard()
@@ -696,9 +666,7 @@ void GeneralConf::initUseJpgForClipboard()
       new QCheckBox(tr("Use JPG format for clipboard (PNG default)"), this);
 
 #ifdef Q_OS_WIN
-    PostCaptureActionConfig config = ConfigManager::instance()->postCaptureActionConfig();
-    config.useJpgForClipboard = false;
-    ConfigManager::instance()->setPostCaptureActionConfig(config);
+    ConfigHandler().setUseJpgForClipboard(false);
     m_useJpgForClipboard->setVisible(false);
 #else
     m_useJpgForClipboard->setToolTip(
@@ -714,20 +682,16 @@ void GeneralConf::initUseJpgForClipboard()
 
 void GeneralConf::saveAfterCopyChanged(bool checked)
 {
-    PostCaptureActionConfig config = ConfigManager::instance()->postCaptureActionConfig();
-    config.saveAfterCopy = checked;
-    ConfigManager::instance()->setPostCaptureActionConfig(config);
+    ConfigHandler().setSaveAfterCopy(checked);
 }
 
 void GeneralConf::changeSavePath()
 {
-    QString path = ConfigManager::instance()->savePathConfig().savePath;
+    QString path = ConfigHandler().savePath();
     path = chooseFolder(path);
     if (!path.isEmpty()) {
         m_savePath->setText(path);
-        SavePathConfig config = ConfigManager::instance()->savePathConfig();
-        config.savePath = path;
-        ConfigManager::instance()->setSavePathConfig(config);
+        ConfigHandler().setSavePath(path);
     }
 }
 
@@ -738,9 +702,7 @@ void GeneralConf::initCopyPathAfterSave()
                                        "the file is saved"));
     m_scrollAreaLayout->addWidget(m_copyPathAfterSave);
     connect(m_copyPathAfterSave, &QCheckBox::clicked, [](bool checked) {
-        PostCaptureActionConfig config = ConfigManager::instance()->postCaptureActionConfig();
-        config.copyPathAfterSave = checked;
-        ConfigManager::instance()->setPostCaptureActionConfig(config);
+        ConfigHandler().setCopyPathAfterSave(checked);
     });
 }
 
@@ -753,7 +715,7 @@ void GeneralConf::initAntialiasingPinZoom()
          "stay pixelated"));
     m_scrollAreaLayout->addWidget(m_antialiasingPinZoom);
     connect(m_antialiasingPinZoom, &QCheckBox::clicked, [](bool checked) {
-        ConfigManager::instance()->setValue("antialiasingPinZoom", checked);
+        ConfigHandler().setAntialiasingPinZoom(checked);
     });
 }
 
@@ -765,9 +727,7 @@ void GeneralConf::initUploadWithoutConfirmation()
       tr("Upload image without confirmation"));
     m_scrollAreaLayout->addWidget(m_uploadWithoutConfirmation);
     connect(m_uploadWithoutConfirmation, &QCheckBox::clicked, [](bool checked) {
-        UploadConfig config = ConfigManager::instance()->uploadConfig();
-        config.uploadWithoutConfirmation = checked;
-        ConfigManager::instance()->setUploadConfig(config);
+        ConfigHandler().setUploadWithoutConfirmation(checked);
     });
 }
 
@@ -804,7 +764,7 @@ void GeneralConf::initShowMagnifier()
 
     m_scrollAreaLayout->addWidget(m_showMagnifier);
     connect(m_showMagnifier, &QCheckBox::clicked, [](bool checked) {
-        ConfigManager::instance()->setValue("showMagnifier", checked);
+        ConfigHandler().setShowMagnifier(checked);
     });
 }
 
@@ -814,7 +774,7 @@ void GeneralConf::initSquareMagnifier()
     m_squareMagnifier->setToolTip(tr("Make the magnifier to be square-shaped"));
     m_scrollAreaLayout->addWidget(m_squareMagnifier);
     connect(m_squareMagnifier, &QCheckBox::clicked, [](bool checked) {
-        ConfigManager::instance()->setValue("squareMagnifier", checked);
+        ConfigHandler().setSquareMagnifier(checked);
     });
 }
 
@@ -823,7 +783,7 @@ void GeneralConf::initShowSelectionGeometry()
     auto* tobox = new QHBoxLayout();
 
     int timeout =
-      ConfigManager::instance()->value("showSelectionGeometryHideTime").toInt();
+      ConfigHandler().value("showSelectionGeometryHideTime").toInt();
     m_xywhTimeout = new QSpinBox();
     m_xywhTimeout->setRange(0, INT_MAX);
     m_xywhTimeout->setToolTip(
@@ -860,7 +820,7 @@ void GeneralConf::initShowSelectionGeometry()
     m_selectGeometryLocation->addItem(tr("Center"), GeneralConf::xywh_center);
 
     // pick up int from config and use findData
-    int pos = ConfigManager::instance()->value("showSelectionGeometry").toInt();
+    int pos = ConfigHandler().value("showSelectionGeometry").toInt();
     m_selectGeometryLocation->setCurrentIndex(
       m_selectGeometryLocation->findData(pos));
 
@@ -879,7 +839,7 @@ void GeneralConf::initJpegQuality()
 {
     auto* tobox = new QHBoxLayout();
 
-    int quality = ConfigManager::instance()->value("jpegQuality").toInt();
+    int quality = ConfigHandler().value("jpegQuality").toInt();
     m_jpegQuality = new QSpinBox();
     m_jpegQuality->setRange(0, 100);
     m_jpegQuality->setToolTip(tr("Quality range of 0-100; Higher number is "
@@ -910,7 +870,7 @@ void GeneralConf::initInsecurePixelate()
     m_insecurePixelate = new QCheckBox(tr("Insecure Pixelate"), this);
     m_insecurePixelate->setToolTip(
       tr("Draw the pixelation effect in an insecure but more asethetic way."));
-    m_insecurePixelate->setChecked(ConfigManager::instance()->editorToolConfig().insecurePixelate);
+    m_insecurePixelate->setChecked(ConfigHandler().insecurePixelate());
     m_scrollAreaLayout->addWidget(m_insecurePixelate);
 
     connect(m_insecurePixelate,
@@ -921,55 +881,43 @@ void GeneralConf::initInsecurePixelate()
 
 void GeneralConf::setSelGeoHideTime(int v)
 {
-    ConfigManager::instance()->setValue("showSelectionGeometryHideTime", v);
+    ConfigHandler().setValue("showSelectionGeometryHideTime", v);
 }
 
 void GeneralConf::setJpegQuality(int v)
 {
-    PostCaptureActionConfig config = ConfigManager::instance()->postCaptureActionConfig();
-    config.jpegQuality = v;
-    ConfigManager::instance()->setPostCaptureActionConfig(config);
+    ConfigHandler().setJpegQuality(v);
 }
 
 void GeneralConf::setGeometryLocation(int index)
 {
-    ConfigManager::instance()->setValue("showSelectionGeometry",
+    ConfigHandler().setValue("showSelectionGeometry",
                              m_selectGeometryLocation->itemData(index));
 }
 
 void GeneralConf::togglePathFixed()
 {
-    SavePathConfig config = ConfigManager::instance()->savePathConfig();
-    config.savePathFixed = m_screenshotPathFixedCheck->isChecked();
-    ConfigManager::instance()->setSavePathConfig(config);
+    ConfigHandler().setSavePathFixed(m_screenshotPathFixedCheck->isChecked());
 }
 
 void GeneralConf::setSaveAsFileExtension(const QString& extension)
 {
-    SavePathConfig config = ConfigManager::instance()->savePathConfig();
-    config.saveAsFileExtension = extension;
-    ConfigManager::instance()->setSavePathConfig(config);
+    ConfigHandler().setSaveAsFileExtension(extension);
 }
 
 void GeneralConf::useJpgForClipboardChanged(bool checked)
 {
-    PostCaptureActionConfig config = ConfigManager::instance()->postCaptureActionConfig();
-    config.useJpgForClipboard = checked;
-    ConfigManager::instance()->setPostCaptureActionConfig(config);
+    ConfigHandler().setUseJpgForClipboard(checked);
 }
 
 void GeneralConf::setReverseArrow(bool checked)
 {
-    EditorToolConfig config = ConfigManager::instance()->editorToolConfig();
-    config.reverseArrow = checked;
-    ConfigManager::instance()->setEditorToolConfig(config);
+    ConfigHandler().setReverseArrow(checked);
 }
 
 void GeneralConf::setInsecurePixelate(bool checked)
 {
-    EditorToolConfig config = ConfigManager::instance()->editorToolConfig();
-    config.insecurePixelate = checked;
-    ConfigManager::instance()->setEditorToolConfig(config);
+    ConfigHandler().setInsecurePixelate(checked);
 }
 
 #if !defined(Q_OS_MACOS)
@@ -991,7 +939,7 @@ void GeneralConf::initCaptureActiveMonitor()
 
 void GeneralConf::captureActiveMonitorChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("captureActiveMonitor", checked);
+    ConfigHandler().setCaptureActiveMonitor(checked);
 }
 #endif
 
@@ -1014,7 +962,7 @@ void GeneralConf::initUseNativeFullscreen()
 
 void GeneralConf::useNativeFullscreenChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("useNativeFullscreen", checked);
+    ConfigHandler().setUseNativeFullscreen(checked);
 }
 #endif
 
@@ -1038,6 +986,6 @@ void GeneralConf::initUseX11LegacyScreenshot()
 
 void GeneralConf::useX11LegacyScreenshotChanged(bool checked)
 {
-    ConfigManager::instance()->setValue("useX11LegacyScreenshot", checked);
+    ConfigHandler().setUseX11LegacyScreenshot(checked);
 }
 #endif

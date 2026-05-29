@@ -38,15 +38,13 @@ ShortcutsWidget::ShortcutsWidget(QWidget* parent)
     m_layout = new QVBoxLayout(this);
     m_layout->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
 
-    m_config = ConfigManager::instance();
-
 #if defined(Q_OS_WIN)
     checkPrintScreenForcesSnipping();
 #endif
 
     initInfoTable();
-    connect(m_config,
-            &ConfigManager::fileChanged,
+    connect(ConfigHandler::getInstance(),
+            &ConfigHandler::fileChanged,
             this,
             &ShortcutsWidget::populateInfoTable);
 
@@ -153,7 +151,7 @@ void ShortcutsWidget::onShortcutCellClicked(int row, int col)
                 shortcutValue = QKeySequence("");
             }
 #endif
-            if (m_config->setShortcut(shortcutName, shortcutValue.toString())) {
+            if (m_config.setShortcut(shortcutName, shortcutValue.toString())) {
                 populateInfoTable();
             }
         }
@@ -172,7 +170,7 @@ void ShortcutsWidget::loadShortcuts()
         QString shortcutName = QVariant::fromValue(t).toString();
         appendShortcut(shortcutName, tool->description());
         if (shortcutName == "TYPE_COPY") {
-            if (m_config->copyOnDoubleClick()) {
+            if (m_config.copyOnDoubleClick()) {
                 m_shortcuts << (QStringList() << "" << tool->description()
                                               << tr("Left Double-click"));
             }
@@ -240,7 +238,7 @@ void ShortcutsWidget::loadShortcuts()
 void ShortcutsWidget::appendShortcut(const QString& shortcutName,
                                      const QString& description)
 {
-    QString shortcut = m_config->shortcut(shortcutName);
+    QString shortcut = ConfigHandler().shortcut(shortcutName);
     m_shortcuts << (QStringList()
                     << shortcutName
                     << QObject::tr(description.toStdString().c_str())
@@ -263,7 +261,7 @@ const QString& ShortcutsWidget::nativeOSHotKeyText(const QString& text)
 void ShortcutsWidget::checkPrintScreenForcesSnipping()
 {
     if (!isPrintScreenKeyForSnippingDisabled() &&
-        !m_config->ignorePrntScrForcesSnipping()) {
+        !ConfigHandler().ignorePrntScrForcesSnipping()) {
         QMessageBox msgBox;
         msgBox.setWindowTitle("Flameshot");
         msgBox.setIcon(QMessageBox::Question);
@@ -288,7 +286,7 @@ void ShortcutsWidget::checkPrintScreenForcesSnipping()
                   this, "Flameshot", tr("The registry could not be changed!"));
             }
         } else if (msgBox.clickedButton() == noDontAskAgainBtn) {
-            m_config->setIgnorePrntScrForcesSnipping(true);
+            ConfigHandler().setIgnorePrntScrForcesSnipping(true);
         }
     }
 }

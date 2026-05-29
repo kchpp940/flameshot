@@ -46,7 +46,7 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 #include "config/configwindow.h"
 #include "core/qguiappcurrentscreen.h"
 #include "utils/abstractlogger.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
 #include "widgets/capture/capturewidget.h"
@@ -97,7 +97,7 @@ Flameshot::Flameshot()
 #if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
     // Set global shortcuts for MacOS or Windows
     m_HotkeyScreenshotCapture = new QHotkey(
-      QKeySequence(ConfigManager::instance()->shortcut("TAKE_SCREENSHOT")), true, this);
+      QKeySequence(ConfigHandler().shortcut("TAKE_SCREENSHOT")), true, this);
     QObject::connect(m_HotkeyScreenshotCapture,
                      &QHotkey::activated,
                      qApp,
@@ -105,7 +105,7 @@ Flameshot::Flameshot()
 #endif
 #if (defined(Q_OS_MACOS) && ENABLE_IMGUR)
     m_HotkeyScreenshotHistory = new QHotkey(
-      QKeySequence(ConfigManager::instance()->shortcut("SCREENSHOT_HISTORY")), true, this);
+      QKeySequence(ConfigHandler().shortcut("SCREENSHOT_HISTORY")), true, this);
     QObject::connect(m_HotkeyScreenshotHistory,
                      &QHotkey::activated,
                      qApp,
@@ -162,7 +162,7 @@ CaptureWidget* Flameshot::gui(const CaptureRequest& req)
 #ifdef Q_OS_WIN
         m_captureWindow->show();
 #elif defined(Q_OS_MACOS)
-        if (ConfigManager::instance()->useNativeFullscreen()) {
+        if (ConfigHandler().useNativeFullscreen()) {
             m_captureWindow->showFullScreen();
         } else {
             m_captureWindow->show();
@@ -362,7 +362,7 @@ void Flameshot::showDockIcon(QWidget* w)
 
 void Flameshot::openSavePath()
 {
-    QString savePath = ConfigManager::instance()->savePathConfig().savePath;
+    QString savePath = ConfigHandler().savePath();
     if (!savePath.isEmpty()) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(savePath));
     }
@@ -391,9 +391,9 @@ Flameshot::Origin Flameshot::origin()
 bool Flameshot::resolveAnyConfigErrors()
 {
     bool resolved = true;
-    ConfigManager* configManager = ConfigManager::instance();
-    if (!configManager->checkUnrecognizedSettings() ||
-        !configManager->checkSemantics()) {
+    ConfigHandler confighandler;
+    if (!confighandler.checkUnrecognizedSettings() ||
+        !confighandler.checkSemantics()) {
         auto* resolver = new ConfigResolver();
         QObject::connect(
           resolver, &ConfigResolver::rejected, [resolver, &resolved]() {
@@ -454,13 +454,6 @@ void Flameshot::exportCapture(const QPixmap& capture,
     int tasks = req.tasks(), mode = req.captureMode();
     QString path = req.path();
 
-    // 将 CaptureRequest 持有的 overlay 应用到全局，供导出管线使用
-    if (req.runtimeOverlay().hasSavePath || req.runtimeOverlay().hasFilenamePattern ||
-        req.runtimeOverlay().hasDisabledTrayIcon || req.runtimeOverlay().hasShowDesktopNotification ||
-        req.runtimeOverlay().hasUiColor || req.runtimeOverlay().hasContrastUiColor) {
-        ConfigManager::instance()->setRuntimeOverlay(req.runtimeOverlay());
-    }
-
     if (tasks & CR::PRINT_GEOMETRY) {
         QTextStream(stdout)
           << selection.width() << "x" << selection.height() << "+"
@@ -499,10 +492,9 @@ void Flameshot::exportCapture(const QPixmap& capture,
 
 #ifdef ENABLE_IMGUR
     if (tasks & CR::UPLOAD) {
-        if (!ConfigManager::instance()->uploadConfig().uploadWithoutConfirmation) {
+        if (!ConfigHandler().uploadWithoutConfirmation()) {
             auto* dialog = new ImgUploadDialog();
             if (dialog->exec() == QDialog::Rejected) {
-                ConfigManager::instance()->clearRuntimeOverlay();
                 return;
             }
         }
@@ -514,24 +506,18 @@ void Flameshot::exportCapture(const QPixmap& capture,
         CR::ExportTask tasks = tasks;
         QObject::connect(
           widget, &ImgUploaderBase::uploadOk, [=, this](const QUrl& url) {
-              if (ConfigManager::instance()->uploadConfig().copyURLAfterUpload) {
+              if (ConfigHandler().copyURLAfterUpload()) {
                   if (!(tasks & CR::COPY)) {
                       FlameshotDaemon::copyToClipboard(
                         url.toString(), tr("URL copied to clipboard."));
                   }
                   widget->showPostUploadDialog();
               }
-              ConfigManager::instance()->clearRuntimeOverlay();
-              emit captureTaken(capture);
           });
-        QObject::connect(widget, &QObject::destroyed, []() {
-            ConfigManager::instance()->clearRuntimeOverlay();
-        });
     }
 #endif
 
     if (!(tasks & CR::UPLOAD)) {
-        ConfigManager::instance()->clearRuntimeOverlay();
         emit captureTaken(capture);
     }
 }

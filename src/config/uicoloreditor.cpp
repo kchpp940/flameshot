@@ -3,7 +3,7 @@
 
 #include "uicoloreditor.h"
 #include "config/clickablelabel.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 
 #include <QApplication>
@@ -36,9 +36,9 @@ UIcolorEditor::UIcolorEditor(QWidget* parent)
 
 void UIcolorEditor::updateComponents()
 {
-    ConfigManager* config = ConfigManager::instance();
-    m_uiColor = config->uiColor();
-    m_contrastColor = config->contrastUiColor();
+    ConfigHandler config;
+    m_uiColor = config.uiColor();
+    m_contrastColor = config.contrastUiColor();
     m_buttonContrast->setColor(m_contrastColor);
     m_buttonMainColor->setColor(m_uiColor);
     if (m_lastButtonPressed == m_buttonMainColor) {
@@ -51,11 +51,11 @@ void UIcolorEditor::updateComponents()
 // updateUIcolor updates the appearance of the buttons
 void UIcolorEditor::updateUIcolor()
 {
-    ConfigManager* config = ConfigManager::instance();
+    ConfigHandler config;
     if (m_lastButtonPressed == m_buttonMainColor) {
-        config->setUiColor(m_uiColor);
+        config.setUiColor(m_uiColor);
     } else {
-        config->setContrastUiColor(m_contrastColor);
+        config.setContrastUiColor(m_contrastColor);
     }
 }
 

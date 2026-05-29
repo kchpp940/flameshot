@@ -4,7 +4,7 @@
 #pragma once
 
 #include "QtColorWidgets/color_wheel.hpp"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 
 #include <QWidget>
 
@@ -46,7 +46,7 @@ private:
     QColor m_color;
     int m_selectedIndex;
     QVector<QColor> m_colorList;
-    ConfigManager* m_config;
+    ConfigHandler m_config;
 
     QGridLayout* m_gLayout;
 };

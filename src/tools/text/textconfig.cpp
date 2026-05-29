@@ -29,7 +29,7 @@ TextConfig::TextConfig(QWidget* parent)
             this,
             &TextConfig::fontFamilyChanged);
     m_fontsCB->addItems(QFontDatabase::families());
-    setFontFamily(ConfigManager::instance()->fontFamily());
+    setFontFamily(ConfigHandler().fontFamily());
 
     QString iconPrefix = ColorUtils::colorIsDark(palette().windowText().color())
                            ? PathInfo::blackIconPath()

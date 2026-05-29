@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "imguploaddialog.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 
 #include <QCheckBox>
@@ -36,7 +36,7 @@ ImgUploadDialog::ImgUploadDialog(QDialog* parent)
       new QCheckBox(tr("Upload without confirmation"), this);
     m_uploadWithoutConfirmation->setToolTip(tr("Upload without confirmation"));
     connect(m_uploadWithoutConfirmation, &QCheckBox::clicked, [](bool checked) {
-        ConfigManager::instance()->setUploadWithoutConfirmation(checked);
+        ConfigHandler().setUploadWithoutConfirmation(checked);
     });
 
     layout->addWidget(m_uploadWithoutConfirmation);

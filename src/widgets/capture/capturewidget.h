@@ -13,7 +13,7 @@
 
 #include "tools/capturecontext.h"
 #include "tools/capturetool.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "widgets/capture/buttonhandler.h"
 #include "widgets/capture/capturetoolbutton.h"
 #include "widgets/capture/capturetoolobjects.h"
@@ -199,7 +199,7 @@ private:
     UtilityPanel* m_panel;
     SidePanelWidget* m_sidePanel;
     ColorPicker* m_colorPicker;
-    ConfigManager* m_configManager;
+    ConfigHandler m_config;
     NotifierBox* m_notifierBox;
     HoverEventFilter* m_eventFilter;
     SelectionWidget* m_selection;

@@ -9,7 +9,6 @@
 ColorPickerEditMode::ColorPickerEditMode(QWidget* parent)
   : ColorPickerWidget(parent)
 {
-    m_config = ConfigManager::instance();
     m_isPressing = false;
     m_isDragging = false;
     installEventFilter(this);
@@ -79,7 +78,7 @@ bool ColorPickerEditMode::eventFilter(QObject* obj, QEvent* event)
                         QColor temp = m_colorList[i];
                         m_colorList[i] = m_colorList[m_selectedIndex];
                         m_colorList[m_selectedIndex] = temp;
-                        m_config->setUserColors(m_colorList);
+                        m_config.setUserColors(m_colorList);
 
                         m_colorAreaList[m_selectedIndex].moveTo(
                           m_draggedPresetInitialPos);

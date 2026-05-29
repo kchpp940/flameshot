@@ -20,10 +20,8 @@ ColorPickerEditor::ColorPickerEditor(QWidget* parent)
   : QWidget(parent)
   , m_selectedIndex(1)
 {
-    m_config = ConfigManager::instance();
-    EditorToolConfig editorConfig = m_config->editorToolConfig();
-    m_color = editorConfig.drawColor;
-    m_colorList = m_config->userColors();
+    m_color = m_config.drawColor();
+    m_colorList = m_config.userColors();
 
     m_gLayout = new QGridLayout(this);
 
@@ -58,7 +56,7 @@ ColorPickerEditor::ColorPickerEditor(QWidget* parent)
             this,
             [this](int index) {
                 m_selectedIndex = index;
-                m_colorList = m_config->userColors();
+                m_colorList = m_config.userColors();
                 m_colorEdit->setText(
                   m_colorList[m_selectedIndex].name(QColor::HexRgb));
             });
@@ -136,7 +134,7 @@ void ColorPickerEditor::addPreset()
 
     m_colorList << m_color;
 
-    m_config->setUserColors(m_colorList);
+    m_config.setUserColors(m_colorList);
 }
 
 void ColorPickerEditor::deletePreset()
@@ -153,7 +151,7 @@ void ColorPickerEditor::deletePreset()
 
     m_colorList.remove(m_selectedIndex);
 
-    m_config->setUserColors(m_colorList);
+    m_config.setUserColors(m_colorList);
 }
 
 void ColorPickerEditor::updatePreset()
@@ -167,7 +165,7 @@ void ColorPickerEditor::updatePreset()
 
     m_colorList[m_selectedIndex] = c;
 
-    m_config->setUserColors(m_colorList);
+    m_config.setUserColors(m_colorList);
 }
 
 void ColorPickerEditor::onAddPreset()

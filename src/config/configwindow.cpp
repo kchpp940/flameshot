@@ -8,7 +8,7 @@
 #include "config/shortcutswidget.h"
 #include "config/visualseditor.h"
 #include "utils/colorutils.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 #include "utils/pathinfo.h"
 
@@ -43,8 +43,8 @@ ConfigWindow::ConfigWindow(QWidget* parent)
     setWindowIcon(QIcon(GlobalValues::iconPath()));
     setWindowTitle(tr("Configuration"));
 
-    connect(ConfigManager::instance(),
-            &ConfigManager::fileChanged,
+    connect(ConfigHandler::getInstance(),
+            &ConfigHandler::fileChanged,
             this,
             &ConfigWindow::updateChildren);
 
@@ -129,14 +129,14 @@ void ConfigWindow::initErrorIndicator(QWidget* tab, QWidget* widget)
       "<b>Configuration file has errors. Resolve them before continuing.</b>"));
     label->setStyleSheet(QStringLiteral(":disabled { color: %1; }")
                            .arg(qApp->palette().color(QPalette::Text).name()));
-    label->setVisible(ConfigManager::instance()->hasError());
+    label->setVisible(ConfigHandler().hasError());
 
     // Set up "Show errors" button
     btnResolve->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     btnLayout->addWidget(btnResolve);
-    btnResolve->setVisible(ConfigManager::instance()->hasError());
+    btnResolve->setVisible(ConfigHandler().hasError());
 
-    widget->setEnabled(!ConfigManager::instance()->hasError());
+    widget->setEnabled(!ConfigHandler().hasError());
 
     // Add label and button to the parent widget's layout
     auto* layout = static_cast<QBoxLayout*>(tab->layout());
@@ -150,13 +150,13 @@ void ConfigWindow::initErrorIndicator(QWidget* tab, QWidget* widget)
 
     // Sigslots
     connect(
-      ConfigManager::instance(), &ConfigManager::error, widget, [=, this]() {
+      ConfigHandler::getInstance(), &ConfigHandler::error, widget, [=, this]() {
           widget->setEnabled(false);
           label->show();
           btnResolve->show();
       });
-    connect(ConfigManager::instance(),
-            &ConfigManager::errorResolved,
+    connect(ConfigHandler::getInstance(),
+            &ConfigHandler::errorResolved,
             widget,
             [=]() {
                 widget->setEnabled(true);

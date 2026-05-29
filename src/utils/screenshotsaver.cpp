@@ -4,7 +4,7 @@
 #include "screenshotsaver.h"
 #include "core/flameshotdaemon.h"
 #include "utils/abstractlogger.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/desktopinfo.h"
 #include "utils/filenamehandler.h"
 #include "utils/globalvalues.h"
@@ -40,11 +40,8 @@ bool saveToFilesystem(const QPixmap& capture,
                       const QString& path,
                       const QString& messagePrefix)
 {
-    SavePathConfig saveConfig = ConfigManager::instance()->savePathConfig();
-    PostCaptureActionConfig postConfig = ConfigManager::instance()->postCaptureActionConfig();
-    
     QString completePath = FileNameHandler().properScreenshotPath(
-      path, saveConfig.saveAsFileExtension);
+      path, ConfigHandler().saveAsFileExtension());
     QFile file{ completePath };
     bool okay = false;
 
@@ -52,7 +49,7 @@ bool saveToFilesystem(const QPixmap& capture,
         QString saveExtension;
         saveExtension = QFileInfo(completePath).suffix().toLower();
         if (saveExtension == "jpg" || saveExtension == "jpeg") {
-            okay = capture.save(&file, nullptr, postConfig.jpegQuality);
+            okay = capture.save(&file, nullptr, ConfigHandler().jpegQuality());
         } else {
             okay = capture.save(&file);
         }
@@ -99,7 +96,7 @@ QString ShowSaveFileDialog(const QString& title, const QString& directory)
     }
     dialog.setMimeTypeFilters(mimeTypeList);
 
-    QString suffix = ConfigManager::instance()->savePathConfig().saveAsFileExtension;
+    QString suffix = ConfigHandler().saveAsFileExtension();
     if (suffix.isEmpty()) {
         suffix = "png";
     }
@@ -120,7 +117,7 @@ void saveToClipboardMime(const QPixmap& capture, const QString& imageType)
     QBuffer buffer{ &array };
     QImageWriter imageWriter{ &buffer, imageType.toUpper().toUtf8() };
     if (imageType == "jpeg") {
-        imageWriter.setQuality(ConfigManager::instance()->postCaptureActionConfig().jpegQuality);
+        imageWriter.setQuality(ConfigHandler().jpegQuality());
     }
     imageWriter.write(capture.toImage());
 
@@ -166,14 +163,12 @@ void saveToClipboardMime(const QPixmap& capture, const QString& imageType)
 // dbus, the application freezes.
 void saveToClipboard(const QPixmap& capture)
 {
-    SavePathConfig saveConfig = ConfigManager::instance()->savePathConfig();
-    PostCaptureActionConfig postConfig = ConfigManager::instance()->postCaptureActionConfig();
-    
     // If we are able to properly save the file, save the file and copy to
     // clipboard.
-    if (postConfig.saveAfterCopy && !saveConfig.savePath.isEmpty()) {
+    if ((ConfigHandler().saveAfterCopy()) &&
+        (!ConfigHandler().savePath().isEmpty())) {
         saveToFilesystem(capture,
-                         saveConfig.savePath,
+                         ConfigHandler().savePath(),
                          QObject::tr("Capture saved to clipboard."));
     } else {
         AbstractLogger() << QObject::tr("Capture saved to clipboard.");
@@ -182,9 +177,9 @@ void saveToClipboard(const QPixmap& capture)
     // On macOS, setPixmap uses lazy clipboard which fails when the
     // process exits ("Cannot keep promise"). Always use serialized bytes.
     saveToClipboardMime(capture,
-                        postConfig.useJpgForClipboard ? "jpeg" : "png");
+                        ConfigHandler().useJpgForClipboard() ? "jpeg" : "png");
 #else
-    if (postConfig.useJpgForClipboard) {
+    if (ConfigHandler().useJpgForClipboard()) {
         saveToClipboardMime(capture, "jpeg");
     } else {
 #if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
@@ -277,17 +272,15 @@ bool saveToClipboardGnomeWorkaround(const QPixmap& pixmap, QWidget* keepAlive)
 bool saveToFilesystemGUI(const QPixmap& capture)
 {
     bool okay = false;
-    SavePathConfig saveConfig = ConfigManager::instance()->savePathConfig();
-    PostCaptureActionConfig postConfig = ConfigManager::instance()->postCaptureActionConfig();
-    
-    QString defaultSavePath = saveConfig.savePath;
+    ConfigHandler config;
+    QString defaultSavePath = ConfigHandler().savePath();
     if (defaultSavePath.isEmpty() || !QDir(defaultSavePath).exists() ||
         !QFileInfo(defaultSavePath).isWritable()) {
         defaultSavePath =
           QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     }
     QString savePath = FileNameHandler().properScreenshotPath(
-      defaultSavePath, saveConfig.saveAsFileExtension);
+      defaultSavePath, ConfigHandler().saveAsFileExtension());
 #if defined(Q_OS_MACOS)
     for (QWidget* widget : qApp->topLevelWidgets()) {
         QString className(widget->metaObject()->className());
@@ -299,7 +292,7 @@ bool saveToFilesystemGUI(const QPixmap& capture)
         }
     }
 #endif
-    if (!saveConfig.savePathFixed) {
+    if (!config.savePathFixed()) {
         savePath = ShowSaveFileDialog(QObject::tr("Save screenshot"), savePath);
     }
     if (savePath == "") {
@@ -311,7 +304,7 @@ bool saveToFilesystemGUI(const QPixmap& capture)
         QString saveExtension;
         saveExtension = QFileInfo(savePath).suffix().toLower();
         if (saveExtension == "jpg" || saveExtension == "jpeg") {
-            okay = capture.save(&file, nullptr, postConfig.jpegQuality);
+            okay = capture.save(&file, nullptr, ConfigHandler().jpegQuality());
         } else {
             okay = capture.save(&file);
         }
@@ -321,12 +314,12 @@ bool saveToFilesystemGUI(const QPixmap& capture)
             // '/'
             QString pathNoFile = savePath.left(savePath.lastIndexOf('/'));
 
-            ConfigManager::instance()->setSavePath(pathNoFile);
+            ConfigHandler().setSavePath(pathNoFile);
 
             QString msg = QObject::tr("Capture saved as ") + savePath;
             AbstractLogger().attachNotificationPath(savePath) << msg;
 
-            if (postConfig.copyPathAfterSave) {
+            if (config.copyPathAfterSave()) {
 #ifdef Q_OS_WIN
                 savePath.replace('/', '\\');
 #endif

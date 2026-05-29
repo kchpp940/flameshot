@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2022 Dearsh Oberoi
 
 #include "colorpickerwidget.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 
 #include <QMouseEvent>
@@ -116,11 +116,11 @@ void ColorPickerWidget::updateWidget()
 
 void ColorPickerWidget::initColorPicker()
 {
-    ConfigManager* configManager = ConfigManager::instance();
-    m_colorList = configManager->userColors();
+    ConfigHandler config;
+    m_colorList = config.userColors();
     m_colorAreaSize = GlobalValues::buttonBaseSize() * 0.6;
     // save the color values in member variables for faster access
-    m_uiColor = configManager->uiColor();
+    m_uiColor = config.uiColor();
 
     // extraSize represents the extra space needed for the highlight of the
     // selected color.

@@ -2,7 +2,7 @@
 #include "screengrabber.h"
 #include "core/qguiappcurrentscreen.h"
 #include "utils/abstractlogger.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/monitorpreview.h"
 #include "utils/systemnotification.h"
 
@@ -172,7 +172,7 @@ QPixmap ScreenGrabber::selectMonitorAndCrop(const QPixmap& fullScreenshot,
     }
 
     // Capture Active Monitor: auto-select monitor under cursor
-    if (ConfigManager::instance()->captureActiveMonitor()) {
+    if (ConfigHandler().captureActiveMonitor()) {
         if (m_info.waylandDetected()) {
             AbstractLogger::error()
               << tr("Capture Active Monitor is not supported on Wayland due to "
@@ -245,7 +245,7 @@ QPixmap ScreenGrabber::grabEntireDesktop(bool& ok, int preSelectedMonitor)
     return screenshot;
 
 #elif defined(Q_OS_LINUX)
-    if (!m_info.waylandDetected() && ConfigManager::instance()->useX11LegacyScreenshot()) {
+    if (!m_info.waylandDetected() && ConfigHandler().useX11LegacyScreenshot()) {
         qWarning() << "Using deprecated legacy X11 screenshot method. "
                       "Consider installing xdg-desktop-portal for your "
                       "desktop. Future versions of Flameshot may remove the "
@@ -308,7 +308,7 @@ QPixmap ScreenGrabber::grabFullDesktop(bool& ok)
     }
     painter.end();
 #elif defined(Q_OS_LINUX)
-    if (!m_info.waylandDetected() && ConfigManager::instance()->useX11LegacyScreenshot()) {
+    if (!m_info.waylandDetected() && ConfigHandler().useX11LegacyScreenshot()) {
         qWarning() << "Using deprecated legacy X11 screenshot method. "
                       "Consider installing xdg-desktop-portal for your "
                       "desktop.";

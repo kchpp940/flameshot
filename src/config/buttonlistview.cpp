@@ -3,7 +3,7 @@
 
 #include "buttonlistview.h"
 #include "tools/toolfactory.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 
 #include <QListWidgetItem>
 #include <algorithm>
@@ -62,7 +62,7 @@ void ButtonListView::updateActiveButtons(QListWidgetItem* item)
     } else {
         m_listButtons.removeOne(bType);
     }
-    ConfigManager::instance()->setButtons(m_listButtons);
+    ConfigHandler().setButtons(m_listButtons);
 }
 
 void ButtonListView::reverseItemCheck(QListWidgetItem* item)
@@ -77,7 +77,7 @@ void ButtonListView::reverseItemCheck(QListWidgetItem* item)
 
 void ButtonListView::selectAll()
 {
-    ConfigManager::instance()->setAllTheButtons();
+    ConfigHandler().setAllTheButtons();
     for (int i = 0; i < this->count(); ++i) {
         QListWidgetItem* item = this->item(i);
         item->setCheckState(Qt::Checked);
@@ -86,7 +86,7 @@ void ButtonListView::selectAll()
 
 void ButtonListView::updateComponents()
 {
-    m_listButtons = ConfigManager::instance()->buttons();
+    m_listButtons = ConfigHandler().buttons();
     auto listTypes = CaptureToolButton::getIterableButtonTypes();
     for (int i = 0; i < this->count(); ++i) {
         QListWidgetItem* item = this->item(i);

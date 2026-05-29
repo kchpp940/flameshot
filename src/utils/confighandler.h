@@ -3,24 +3,62 @@
 
 #pragma once
 
-#include "configmanager.h"
 #include "widgets/capture/capturetoolbutton.h"
 
+#include <QSettings>
 #include <QStringList>
 #include <QVariant>
 #include <QVector>
 
+#define CONFIG_GROUP_GENERAL "General"
+#define CONFIG_GROUP_SHORTCUTS "Shortcuts"
+
+class QFileSystemWatcher;
+class ValueHandler;
+template<class T>
+class QSharedPointer;
+class QTextStream;
 class AbstractLogger;
 
 /**
- * @brief ConfigHandler - 向后兼容的外观类
- *
- * 所有功能已委托给 ConfigManager。
- * 新代码应直接使用 ConfigManager。
- * 此类保留用于保持与现有代码的兼容性。
- *
- * @deprecated 请使用 ConfigManager 替代
+ * Declare and implement a getter for a config option. `KEY` is the option key
+ * as it appears in the config file, `TYPE` is the C++ type. At the same time
+ * `KEY` is the name of the generated getter function.
  */
+// clang-format off
+#define CONFIG_GETTER(KEY, TYPE)                                               \
+    TYPE KEY()                                                                 \
+    {                                                                          \
+        return value(QStringLiteral(#KEY)).value<TYPE>();                      \
+    }
+// clang-format on
+
+/**
+ * Declare and implement a setter for a config option. `FUNC` is the name of the
+ * generated function, `KEY` is the option key as it appears in the config file
+ * and `TYPE` is the C++ type.
+ */
+#define CONFIG_SETTER(FUNC, KEY, TYPE)                                         \
+    void FUNC(const TYPE& val)                                                 \
+    {                                                                          \
+        QString key = QStringLiteral(#KEY);                                    \
+        /* Without this check, multiple `flameshot gui` instances running */   \
+        /* simultaneously would cause an endless loop of fileWatcher calls */  \
+        if (QVariant::fromValue(val) != value(key)) {                          \
+            setValue(key, QVariant::fromValue(val));                           \
+        }                                                                      \
+    }
+
+/**
+ * Combines the functionality of `CONFIG_GETTER` and `CONFIG_SETTER`. `GETFUNC`
+ * is simultaneously the name of the getter function and the option key as it
+ * appears in the config file. `SETFUNC` is the name of the setter function.
+ * `TYPE` is the C++ type of the value.
+ */
+#define CONFIG_GETTER_SETTER(GETFUNC, SETFUNC, TYPE)                           \
+    CONFIG_GETTER(GETFUNC, TYPE)                                               \
+    CONFIG_SETTER(SETFUNC, GETFUNC, TYPE)
+
 class ConfigHandler : public QObject
 {
     Q_OBJECT
@@ -30,220 +68,131 @@ public:
 
     static ConfigHandler* getInstance();
 
-    // ========== 便捷访问方法（委托给 ConfigManager）==========
-
-    QVector<QColor> userColors() { return m_manager->value("userColors").value<QVector<QColor>>(); }
-    void setUserColors(const QVector<QColor>& val) { m_manager->setValue("userColors", QVariant::fromValue(val)); }
-
-    QString savePath() { return m_manager->savePath(); }
-    void setSavePath(const QString& val) { m_manager->setSavePath(val); }
-
-    bool savePathFixed() { return m_manager->savePathFixed(); }
-    void setSavePathFixed(bool val) {
-        SavePathConfig c = m_manager->savePathConfig();
-        c.savePathFixed = val;
-        m_manager->setSavePathConfig(c);
-    }
-
-    QString uiLanguage() { return m_manager->value("uiLanguage").toString(); }
-    void setUiLanguage(const QString& val) { m_manager->setValue("uiLanguage", val); }
-
-    QColor uiColor() { return m_manager->value("uiColor").value<QColor>(); }
-    void setUiColor(const QColor& val) { m_manager->setValue("uiColor", val); }
-
-    QColor contrastUiColor() { return m_manager->value("contrastUiColor").value<QColor>(); }
-    void setContrastUiColor(const QColor& val) { m_manager->setValue("contrastUiColor", val); }
-
-    QColor drawColor() { return m_manager->drawColor(); }
-    void setDrawColor(const QColor& val) { m_manager->setDrawColor(val); }
-
-    bool predefinedColorPaletteLarge() { return m_manager->value("predefinedColorPaletteLarge").toBool(); }
-    void setPredefinedColorPaletteLarge(bool val) { m_manager->setValue("predefinedColorPaletteLarge", val); }
-
-    QString fontFamily() { return m_manager->value("fontFamily").toString(); }
-    void setFontFamily(const QString& val) { m_manager->setValue("fontFamily", val); }
-
-    bool showHelp() { return m_manager->value("showHelp").toBool(); }
-    void setShowHelp(bool val) { m_manager->setValue("showHelp", val); }
-
-    bool showSidePanelButton() { return m_manager->value("showSidePanelButton").toBool(); }
-    void setShowSidePanelButton(bool val) { m_manager->setValue("showSidePanelButton", val); }
-
-    bool showDesktopNotification() { return m_manager->showDesktopNotification(); }
-    void setShowDesktopNotification(bool val) { m_manager->setShowDesktopNotification(val); }
-
-    bool showAbortNotification() { return m_manager->showAbortNotification(); }
-    void setShowAbortNotification(bool val) { m_manager->setShowAbortNotification(val); }
-
-    QString filenamePattern() { return m_manager->filenamePattern(); }
-    void setFilenamePattern(const QString& val) { m_manager->setFilenamePattern(val); }
-
-    bool disabledTrayIcon() { return m_manager->disabledTrayIcon(); }
-    void setDisabledTrayIcon(bool val) { m_manager->setDisabledTrayIcon(val); }
-
-    int drawThickness() { return m_manager->drawThickness(); }
-    void setDrawThickness(int val) { m_manager->setDrawThickness(val); }
-
-    int drawFontSize() { return m_manager->drawFontSize(); }
-    void setDrawFontSize(int val) { m_manager->setDrawFontSize(val); }
-
-    int drawCircleCounterSize() { return m_manager->drawCircleCounterSize(); }
-    void setDrawCircleCounterSize(int val) { m_manager->setDrawCircleCounterSize(val); }
-
-    int drawPixelateSize() { return m_manager->drawPixelateSize(); }
-    void setDrawPixelateSize(int val) { m_manager->setDrawPixelateSize(val); }
-
-    int drawRectangleSize() { return m_manager->drawRectangleSize(); }
-    void setDrawRectangleSize(int val) { m_manager->setDrawRectangleSize(val); }
-
-    int drawMarkerSize() { return m_manager->drawMarkerSize(); }
-    void setDrawMarkerSize(int val) { m_manager->setDrawMarkerSize(val); }
-
-    bool keepOpenAppLauncher() { return m_manager->value("keepOpenAppLauncher").toBool(); }
-    void setKeepOpenAppLauncher(bool val) { m_manager->setValue("keepOpenAppLauncher", val); }
-
+    // Definitions of getters and setters for config options
+    // Some special cases are implemented regularly, without the macro
+    // NOTE: When adding new options, make sure to add an entry in
+    // recognizedGeneralOptions in the cpp file.
+    CONFIG_GETTER_SETTER(userColors, setUserColors, QVector<QColor>);
+    CONFIG_GETTER_SETTER(savePath, setSavePath, QString)
+    CONFIG_GETTER_SETTER(savePathFixed, setSavePathFixed, bool)
+    CONFIG_GETTER_SETTER(uiLanguage, setUiLanguage, QString)
+    CONFIG_GETTER_SETTER(uiColor, setUiColor, QColor)
+    CONFIG_GETTER_SETTER(contrastUiColor, setContrastUiColor, QColor)
+    CONFIG_GETTER_SETTER(drawColor, setDrawColor, QColor)
+    CONFIG_GETTER_SETTER(predefinedColorPaletteLarge,
+                         setPredefinedColorPaletteLarge,
+                         bool)
+    CONFIG_GETTER_SETTER(fontFamily, setFontFamily, QString)
+    CONFIG_GETTER_SETTER(showHelp, setShowHelp, bool)
+    CONFIG_GETTER_SETTER(showSidePanelButton, setShowSidePanelButton, bool)
+    CONFIG_GETTER_SETTER(showDesktopNotification,
+                         setShowDesktopNotification,
+                         bool)
+    CONFIG_GETTER_SETTER(showAbortNotification, setShowAbortNotification, bool)
+    CONFIG_GETTER_SETTER(filenamePattern, setFilenamePattern, QString)
+    CONFIG_GETTER_SETTER(disabledTrayIcon, setDisabledTrayIcon, bool)
+    CONFIG_GETTER_SETTER(drawThickness, setDrawThickness, int)
+    CONFIG_GETTER_SETTER(drawFontSize, setDrawFontSize, int)
+    CONFIG_GETTER_SETTER(drawCircleCounterSize, setDrawCircleCounterSize, int)
+    CONFIG_GETTER_SETTER(drawPixelateSize, setDrawPixelateSize, int)
+    CONFIG_GETTER_SETTER(drawRectangleSize, setDrawRectangleSize, int)
+    CONFIG_GETTER_SETTER(drawMarkerSize, setDrawMarkerSize, int)
+    CONFIG_GETTER_SETTER(keepOpenAppLauncher, setKeepOpenAppLauncher, bool)
 #if !defined(DISABLE_UPDATE_CHECKER)
-    bool checkForUpdates() { return m_manager->value("checkForUpdates").toBool(); }
-    void setCheckForUpdates(bool val) { m_manager->setValue("checkForUpdates", val); }
+    CONFIG_GETTER_SETTER(checkForUpdates, setCheckForUpdates, bool)
 #endif
-
-    bool allowMultipleGuiInstances() { return m_manager->value("allowMultipleGuiInstances").toBool(); }
-    void setAllowMultipleGuiInstances(bool val) { m_manager->setValue("allowMultipleGuiInstances", val); }
-
-    bool autoCloseIdleDaemon() { return m_manager->value("autoCloseIdleDaemon").toBool(); }
-    void setAutoCloseIdleDaemon(bool val) { m_manager->setValue("autoCloseIdleDaemon", val); }
-
-    bool showStartupLaunchMessage() { return m_manager->showStartupLaunchMessage(); }
-    void setShowStartupLaunchMessage(bool val) { m_manager->setShowStartupLaunchMessage(val); }
-
-    bool showQuitPrompt() { return m_manager->showQuitPrompt(); }
-    void setShowQuitPrompt(bool val) { m_manager->setShowQuitPrompt(val); }
-
-    int contrastOpacity() { return m_manager->value("contrastOpacity").toInt(); }
-    void setContrastOpacity(int val) { m_manager->setValue("contrastOpacity", val); }
-
-    bool copyURLAfterUpload() { return m_manager->copyURLAfterUpload(); }
-    void setCopyURLAfterUpload(bool val) { m_manager->setCopyURLAfterUpload(val); }
-
-    bool historyConfirmationToDelete() { return m_manager->historyConfirmationToDelete(); }
-    void setHistoryConfirmationToDelete(bool val) { m_manager->setHistoryConfirmationToDelete(val); }
-
-    int uploadHistoryMax() { return m_manager->uploadHistoryMax(); }
-    void setUploadHistoryMax(int val) { m_manager->setUploadHistoryMax(val); }
-
-    bool saveAfterCopy() { return m_manager->saveAfterCopy(); }
-    void setSaveAfterCopy(bool val) { m_manager->setSaveAfterCopy(val); }
-
-    bool copyPathAfterSave() { return m_manager->copyPathAfterSave(); }
-    void setCopyPathAfterSave(bool val) { m_manager->setCopyPathAfterSave(val); }
-
-    QString saveAsFileExtension() { return m_manager->saveAsFileExtension(); }
-    void setSaveAsFileExtension(const QString& val) { m_manager->setSaveAsFileExtension(val); }
-
-    bool antialiasingPinZoom() { return m_manager->value("antialiasingPinZoom").toBool(); }
-    void setAntialiasingPinZoom(bool val) { m_manager->setValue("antialiasingPinZoom", val); }
-
-    bool useJpgForClipboard() { return m_manager->useJpgForClipboard(); }
-    void setUseJpgForClipboard(bool val) { m_manager->setUseJpgForClipboard(val); }
-
+    CONFIG_GETTER_SETTER(allowMultipleGuiInstances,
+                         setAllowMultipleGuiInstances,
+                         bool)
+    CONFIG_GETTER_SETTER(autoCloseIdleDaemon, setAutoCloseIdleDaemon, bool)
+    CONFIG_GETTER_SETTER(showStartupLaunchMessage,
+                         setShowStartupLaunchMessage,
+                         bool)
+    CONFIG_GETTER_SETTER(showQuitPrompt, setShowQuitPrompt, bool)
+    CONFIG_GETTER_SETTER(contrastOpacity, setContrastOpacity, int)
+    CONFIG_GETTER_SETTER(copyURLAfterUpload, setCopyURLAfterUpload, bool)
+    CONFIG_GETTER_SETTER(historyConfirmationToDelete,
+                         setHistoryConfirmationToDelete,
+                         bool)
+    CONFIG_GETTER_SETTER(uploadHistoryMax, setUploadHistoryMax, int)
+    CONFIG_GETTER_SETTER(saveAfterCopy, setSaveAfterCopy, bool)
+    CONFIG_GETTER_SETTER(copyPathAfterSave, setCopyPathAfterSave, bool)
+    CONFIG_GETTER_SETTER(saveAsFileExtension, setSaveAsFileExtension, QString)
+    CONFIG_GETTER_SETTER(antialiasingPinZoom, setAntialiasingPinZoom, bool)
+    CONFIG_GETTER_SETTER(useJpgForClipboard, setUseJpgForClipboard, bool)
 #if defined(Q_OS_MACOS)
-    bool useNativeFullscreen() { return m_manager->value("useNativeFullscreen").toBool(); }
-    void setUseNativeFullscreen(bool val) { m_manager->setValue("useNativeFullscreen", val); }
+    CONFIG_GETTER_SETTER(useNativeFullscreen, setUseNativeFullscreen, bool)
 #endif
-
-    bool uploadWithoutConfirmation() { return m_manager->value("uploadWithoutConfirmation").toBool(); }
-    void setUploadWithoutConfirmation(bool val) { m_manager->setValue("uploadWithoutConfirmation", val); }
-
-    QString ignoreUpdateToVersion() { return m_manager->value("ignoreUpdateToVersion").toString(); }
-    void setIgnoreUpdateToVersion(const QString& val) { m_manager->setValue("ignoreUpdateToVersion", val); }
-
-    int undoLimit() { return m_manager->value("undoLimit").toInt(); }
-    void setUndoLimit(int val) { m_manager->setValue("undoLimit", val); }
-
-    QList<CaptureTool::Type> buttons() { return m_manager->value("buttons").value<QList<CaptureTool::Type>>(); }
-    void setButtons(const QList<CaptureTool::Type>& val) { m_manager->setValue("buttons", QVariant::fromValue(val)); }
-
-    bool showMagnifier() { return m_manager->value("showMagnifier").toBool(); }
-    void setShowMagnifier(bool val) { m_manager->setValue("showMagnifier", val); }
-
-    bool squareMagnifier() { return m_manager->value("squareMagnifier").toBool(); }
-    void setSquareMagnifier(bool val) { m_manager->setValue("squareMagnifier", val); }
-
-    bool copyOnDoubleClick() { return m_manager->value("copyOnDoubleClick").toBool(); }
-    void setCopyOnDoubleClick(bool val) { m_manager->setValue("copyOnDoubleClick", val); }
-
-    QString uploadClientSecret() { return m_manager->uploadClientSecret(); }
-    void setUploadClientSecret(const QString& val) { m_manager->setUploadClientSecret(val); }
-
-    bool saveLastRegion() { return m_manager->saveLastRegion(); }
-    void setSaveLastRegion(bool val) { m_manager->setSaveLastRegion(val); }
-
-    int showSelectionGeometry() { return m_manager->value("showSelectionGeometry").toInt(); }
-    void setShowSelectionGeometry(int val) { m_manager->setValue("showSelectionGeometry", val); }
-
-    int jpegQuality() { return m_manager->jpegQuality(); }
-    void setJpegQuality(int val) { m_manager->setJpegQuality(val); }
-
-    bool reverseArrow() { return m_manager->reverseArrow(); }
-    void setReverseArrow(bool val) { m_manager->setReverseArrow(val); }
-
-    bool insecurePixelate() { return m_manager->insecurePixelate(); }
-    void setInsecurePixelate(bool val) { m_manager->setInsecurePixelate(val); }
-
-    int showSelectionGeometryHideTime() { return m_manager->value("showSelectionGeometryHideTime").toInt(); }
-    void setShowSelectionGeometryHideTime(int val) { m_manager->setValue("showSelectionGeometryHideTime", val); }
-
+    CONFIG_GETTER_SETTER(uploadWithoutConfirmation,
+                         setUploadWithoutConfirmation,
+                         bool)
+    CONFIG_GETTER_SETTER(ignoreUpdateToVersion,
+                         setIgnoreUpdateToVersion,
+                         QString)
+    CONFIG_GETTER_SETTER(undoLimit, setUndoLimit, int)
+    CONFIG_GETTER_SETTER(buttons, setButtons, QList<CaptureTool::Type>)
+    CONFIG_GETTER_SETTER(showMagnifier, setShowMagnifier, bool)
+    CONFIG_GETTER_SETTER(squareMagnifier, setSquareMagnifier, bool)
+    CONFIG_GETTER_SETTER(copyOnDoubleClick, setCopyOnDoubleClick, bool)
+    CONFIG_GETTER_SETTER(uploadClientSecret, setUploadClientSecret, QString)
+    CONFIG_GETTER_SETTER(saveLastRegion, setSaveLastRegion, bool)
+    CONFIG_GETTER_SETTER(showSelectionGeometry, setShowSelectionGeometry, int)
+    CONFIG_GETTER_SETTER(jpegQuality, setJpegQuality, int)
+    CONFIG_GETTER_SETTER(reverseArrow, setReverseArrow, bool)
+    CONFIG_GETTER_SETTER(insecurePixelate, setInsecurePixelate, bool)
+    CONFIG_GETTER_SETTER(showSelectionGeometryHideTime,
+                         showSelectionGeometryHideTime,
+                         int)
 #if defined(Q_OS_WIN)
-    bool ignorePrntScrForcesSnipping() { return m_manager->value("ignorePrntScrForcesSnipping").toBool(); }
-    void setIgnorePrntScrForcesSnipping(bool val) { m_manager->setValue("ignorePrntScrForcesSnipping", val); }
+    CONFIG_GETTER_SETTER(ignorePrntScrForcesSnipping,
+                         setIgnorePrntScrForcesSnipping,
+                         bool)
 #endif
-
 #if !defined(Q_OS_MACOS)
-    bool captureActiveMonitor() { return m_manager->value("captureActiveMonitor").toBool(); }
-    void setCaptureActiveMonitor(bool val) { m_manager->setValue("captureActiveMonitor", val); }
+    CONFIG_GETTER_SETTER(captureActiveMonitor, setCaptureActiveMonitor, bool)
 #endif
-
 #if defined(Q_OS_LINUX)
-    bool useX11LegacyScreenshot() { return m_manager->value("useX11LegacyScreenshot").toBool(); }
-    void setUseX11LegacyScreenshot(bool val) { m_manager->setValue("useX11LegacyScreenshot", val); }
+    CONFIG_GETTER_SETTER(useX11LegacyScreenshot,
+                         setUseX11LegacyScreenshot,
+                         bool)
 #endif
 
     // SPECIAL CASES
     bool startupLaunch();
     void setStartupLaunch(const bool);
     void setAllTheButtons();
-    void setToolSize(CaptureTool::Type toolType, int size) { m_manager->setToolSize(toolType, size); }
-    int toolSize(CaptureTool::Type toolType) { return m_manager->toolSize(toolType); }
+    void setToolSize(CaptureTool::Type toolType, int size);
+    int toolSize(CaptureTool::Type toolType);
 
     // DEFAULTS
-    QString filenamePatternDefault() { return m_manager->filenamePatternDefault(); }
-    void setDefaultSettings() { m_manager->setDefaultSettings(); }
-    QString configFilePath() const { return m_manager->configFilePath(); }
+    QString filenamePatternDefault();
+    void setDefaultSettings();
+    QString configFilePath() const;
 
     // GENERIC GETTERS AND SETTERS
-    bool setShortcut(const QString& actionName, const QString& shortcut) { return m_manager->setShortcut(actionName, shortcut); }
-    QString shortcut(const QString& actionName) { return m_manager->shortcut(actionName); }
-    void setValue(const QString& key, const QVariant& value) { m_manager->setValue(key, value); }
-    QVariant value(const QString& key) const { return m_manager->value(key); }
-    void remove(const QString& key) { m_manager->remove(key); }
-    void resetValue(const QString& key) { m_manager->resetValue(key); }
+    bool setShortcut(const QString& actionName, const QString& shortcut);
+    QString shortcut(const QString& actionName);
+    void setValue(const QString& key, const QVariant& value);
+    QVariant value(const QString& key) const;
+    void remove(const QString& key);
+    void resetValue(const QString& key);
 
     // INFO
-    static QSet<QString>& recognizedGeneralOptions() { return ConfigManager::recognizedGeneralOptions(); }
-    static QSet<QString>& recognizedShortcutNames() { return ConfigManager::recognizedShortcutNames(); }
-    QSet<QString> keysFromGroup(const QString& group) const { return m_manager->keysFromGroup(group); }
+    static QSet<QString>& recognizedGeneralOptions();
+    static QSet<QString>& recognizedShortcutNames();
+    QSet<QString> keysFromGroup(const QString& group) const;
 
     // ERROR HANDLING
-    bool checkForErrors(AbstractLogger* log = nullptr) const { return m_manager->checkForErrors(log); }
+    bool checkForErrors(AbstractLogger* log = nullptr) const;
     bool checkUnrecognizedSettings(AbstractLogger* log = nullptr,
-                                   QList<QString>* offenders = nullptr) const { return m_manager->checkUnrecognizedSettings(log, offenders); }
-    bool checkShortcutConflicts(AbstractLogger* log = nullptr) const { return m_manager->checkShortcutConflicts(log); }
+                                   QList<QString>* offenders = nullptr) const;
+    bool checkShortcutConflicts(AbstractLogger* log = nullptr) const;
     bool checkSemantics(AbstractLogger* log = nullptr,
-                        QList<QString>* offenders = nullptr) const { return m_manager->checkSemantics(log, offenders); }
-    void checkAndHandleError() const { m_manager->checkAndHandleError(); }
-    void setErrorState(bool error) const { m_manager->setErrorState(error); }
-    bool hasError() const { return m_manager->hasError(); }
-    QString errorMessage() const { return m_manager->errorMessage(); }
+                        QList<QString>* offenders = nullptr) const;
+    void checkAndHandleError() const;
+    void setErrorState(bool error) const;
+    bool hasError() const;
+    QString errorMessage() const;
 
 signals:
     void error() const;
@@ -251,5 +200,15 @@ signals:
     void fileChanged() const;
 
 private:
-    ConfigManager* m_manager;
+    mutable QSettings m_settings;
+
+    static bool m_hasError, m_errorCheckPending, m_skipNextErrorCheck;
+    static QSharedPointer<QFileSystemWatcher> m_configWatcher;
+
+    void ensureFileWatched() const;
+    QSharedPointer<ValueHandler> valueHandler(const QString& key) const;
+    void assertKeyRecognized(const QString& key) const;
+    bool isShortcut(const QString& key) const;
+    QString baseName(const QString& key) const;
+    void cleanUnusedKeys(const QString& group, const QSet<QString>& keys) const;
 };

@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "utils/configmanager.h"
-
 #include <QScrollArea>
 #include <QWidget>
 

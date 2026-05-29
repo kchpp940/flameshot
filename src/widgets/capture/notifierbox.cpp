@@ -3,7 +3,7 @@
 
 #include "notifierbox.h"
 #include "utils/colorutils.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 
 #include <QApplication>
@@ -17,7 +17,7 @@ NotifierBox::NotifierBox(QWidget* parent)
     m_timer->setSingleShot(true);
     m_timer->setInterval(600);
     connect(m_timer, &QTimer::timeout, this, &NotifierBox::hide);
-    m_bgColor = ConfigManager::instance()->uiColor();
+    m_bgColor = ConfigHandler().uiColor();
     m_foregroundColor =
       (ColorUtils::colorIsDark(m_bgColor) ? Qt::white : Qt::black);
     m_bgColor.setAlpha(180);

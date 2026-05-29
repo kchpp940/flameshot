@@ -1,6 +1,6 @@
 #include "configresolver.h"
 #include "config/configerrordetails.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -14,8 +14,8 @@ ConfigResolver::ConfigResolver(QWidget* parent)
     setMinimumSize({ 250, 200 });
     setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
     populate();
-    connect(ConfigManager::instance(),
-            &ConfigManager::fileChanged,
+    connect(ConfigHandler::getInstance(),
+            &ConfigHandler::fileChanged,
             this,
             [this]() { populate(); });
 }
@@ -27,12 +27,12 @@ QGridLayout* ConfigResolver::layout()
 
 void ConfigResolver::populate()
 {
-    ConfigManager* config = ConfigManager::instance();
+    ConfigHandler config;
     QList<QString> unrecognized;
     QList<QString> semanticallyWrong;
 
-    config->checkUnrecognizedSettings(nullptr, &unrecognized);
-    config->checkSemantics(nullptr, &semanticallyWrong);
+    config.checkUnrecognizedSettings(nullptr, &unrecognized);
+    config.checkSemantics(nullptr, &semanticallyWrong);
 
     // Remove previous layout and children, if any
     resetLayout();
@@ -65,7 +65,7 @@ void ConfigResolver::populate()
         reset->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
         connect(reset, &QPushButton::clicked, this, [key]() {
-            ConfigManager::instance()->resetValue(key);
+            ConfigHandler().resetValue(key);
         });
 
         ++row;
@@ -79,12 +79,12 @@ void ConfigResolver::populate()
         layout()->addWidget(label, row, 0);
         layout()->addWidget(remove, row, 1);
         connect(remove, &QPushButton::clicked, this, [key]() {
-            ConfigManager::instance()->remove(key);
+            ConfigHandler().remove(key);
         });
         ++row;
     }
 
-    if (!config->checkShortcutConflicts()) {
+    if (!config.checkShortcutConflicts()) {
         auto* conflicts = new QLabel(
           tr("Some keyboard shortcuts have conflicts.\n"
              "This will NOT prevent flameshot from starting.\n"
@@ -113,10 +113,10 @@ void ConfigResolver::populate()
         buttons->addButton(resolveAll, BBox::ResetRole);
         connect(resolveAll, &QPushButton::clicked, this, [=, this]() {
             for (const auto& key : semanticallyWrong) {
-                ConfigManager::instance()->resetValue(key);
+                ConfigHandler().resetValue(key);
             }
             for (const auto& key : unrecognized) {
-                ConfigManager::instance()->remove(key);
+                ConfigHandler().remove(key);
             }
         });
     }

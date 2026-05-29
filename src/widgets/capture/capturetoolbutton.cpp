@@ -56,9 +56,9 @@ void CaptureToolButton::initButton()
     // Set a tooltip showing a shortcut in parentheses (if there is a shortcut)
     QString tooltip = m_tool->description();
     QString shortcut =
-      ConfigManager::instance()->shortcut(QVariant::fromValue(m_buttonType).toString());
+      ConfigHandler().shortcut(QVariant::fromValue(m_buttonType).toString());
     if (m_buttonType == CaptureTool::TYPE_COPY &&
-        ConfigManager::instance()->copyOnDoubleClick()) {
+        ConfigHandler().copyOnDoubleClick()) {
         tooltip += QStringLiteral(" (%1Left Double-Click)")
                      .arg(shortcut.isEmpty() ? QString() : shortcut + " or ");
     } else if (!shortcut.isEmpty()) {

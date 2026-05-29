@@ -3,7 +3,7 @@
 //
 
 #include "updatenotificationwidget.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 
 #include <QDesktopServices>
 #include <QLabel>
@@ -79,7 +79,7 @@ void UpdateNotificationWidget::laterButton()
 
 void UpdateNotificationWidget::ignoreButton()
 {
-    ConfigManager::instance()->setIgnoreUpdateToVersion(m_appLatestVersion);
+    ConfigHandler().setIgnoreUpdateToVersion(m_appLatestVersion);
     hide();
 }
 

@@ -3,7 +3,7 @@
 
 #include "monitorpreview.h"
 #include "utils/colorutils.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 
 #include <QLabel>
 #include <QMouseEvent>
@@ -37,7 +37,7 @@ MonitorPreview::MonitorPreview(int monitorIndex,
     layout->addWidget(imageLabel);
     layout->addWidget(m_textLabel);
 
-    m_uiColor = ConfigManager::instance()->uiColor();
+    m_uiColor = ConfigHandler().uiColor();
     m_contrastColor = ColorUtils::contrastColor(m_uiColor);
 
     // Apply initial themed background to text label only

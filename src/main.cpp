@@ -16,7 +16,7 @@
 #include "core/flameshot.h"
 #include "core/flameshotdaemon.h"
 #include "utils/abstractlogger.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/filenamehandler.h"
 #include "utils/pathinfo.h"
 #include "utils/valuehandler.h"
@@ -81,7 +81,7 @@ int requestCaptureAndWait(const CaptureRequest& req)
     });
     QObject::connect(flameshot, &Flameshot::captureFailed, []() {
         AbstractLogger::Target logTarget = static_cast<AbstractLogger::Target>(
-          ConfigManager::instance()->postCaptureActionConfig().showAbortNotification
+          ConfigHandler().showAbortNotification()
             ? AbstractLogger::Target::Default
             : AbstractLogger::Target::Default &
                 ~AbstractLogger::Target::Notification);
@@ -111,10 +111,9 @@ QSharedMemory* guiMutexLock()
 void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
 {
     bool foundTranslation;
-    ConfigManager* config = ConfigManager::instance();
     // Configure translations
     for (const QString& path : PathInfo::translationsPaths()) {
-        if (config->uiLanguage() == QStringLiteral("auto")) {
+        if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
             // Load language, which was detected from the system
             foundTranslation =
               translator.load(QLocale(),
@@ -125,7 +124,7 @@ void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
             // Load language from settings
             foundTranslation =
               translator.load(QStringLiteral("Internationalization_") +
-                                config->uiLanguage(),
+                                ConfigHandler().uiLanguage(),
                               path);
         }
         if (foundTranslation) {
@@ -133,7 +132,7 @@ void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
         }
     }
     if (!foundTranslation) {
-        if (config->uiLanguage() == QStringLiteral("auto")) {
+        if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
             QLocale l;
             qWarning() << QStringLiteral(
                             "No Flameshot translation found for %1")
@@ -141,11 +140,11 @@ void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
         } else {
             qWarning() << QStringLiteral(
                             "No Flameshot translation found for %1")
-                            .arg(config->uiLanguage());
+                            .arg(ConfigHandler().uiLanguage());
         }
     }
 
-    if (config->uiLanguage() == QStringLiteral("auto")) {
+    if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
         foundTranslation =
           qtTranslator.load(QLocale::system(),
                             "qt",
@@ -153,18 +152,18 @@ void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
                             QLibraryInfo::path(QLibraryInfo::TranslationsPath));
     } else {
         foundTranslation = qtTranslator.load(
-          QStringLiteral("qt_") + config->uiLanguage(),
+          QStringLiteral("qt_") + ConfigHandler().uiLanguage(),
 
           QLibraryInfo::path(QLibraryInfo::TranslationsPath));
     }
     if (!foundTranslation) {
-        if (config->uiLanguage() == QStringLiteral("auto")) {
+        if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
             qWarning() << QStringLiteral("No Qt translation found for %1")
                             .arg(QLocale::languageToString(
                               QLocale::system().language()));
         } else {
             qWarning() << QStringLiteral("No Qt translation found for %1")
-                            .arg(config->uiLanguage());
+                            .arg(ConfigHandler().uiLanguage());
         }
     }
 
@@ -225,7 +224,7 @@ int main(int argc, char* argv[])
           KDSingleApplication(QStringLiteral("org.flameshot.Flameshot"));
 
         if (!kdsa.isPrimaryInstance() &&
-            !ConfigManager::instance()->allowMultipleGuiInstances()) {
+            !ConfigHandler().allowMultipleGuiInstances()) {
             return 0; // Quit
         }
 #endif
@@ -470,7 +469,7 @@ int main(int argc, char* argv[])
 
         // Prevent multiple instances of 'flameshot gui' from running if not
         // configured to do so.
-        if (!ConfigManager::instance()->allowMultipleGuiInstances()) {
+        if (!ConfigHandler().allowMultipleGuiInstances()) {
             auto* mutex = guiMutexLock();
             if (!mutex) {
                 return 1;
@@ -495,55 +494,7 @@ int main(int argc, char* argv[])
         bool printGeometry = parser.isSet(selectionOption);
         bool pin = parser.isSet(pinOption);
         bool acceptOnSelect = parser.isSet(acceptOnSelectOption);
-
-        // 设置 RuntimeConfigOverlay 绑定到 CaptureRequest 生命周期
-        RuntimeConfigOverlay overlay;
-        if (!path.isEmpty()) {
-            overlay.hasSavePath = true;
-            overlay.savePath = path;
-        }
-        if (parser.isSet(showHelpOption)) {
-            overlay.hasShowHelp = true;
-            overlay.showHelp = parser.value(showHelpOption) == "true";
-        }
-        if (useLastRegion) {
-            overlay.hasUseLastRegion = true;
-            overlay.useLastRegion = true;
-        }
-        if (parser.isSet(filenameOption)) {
-            overlay.hasFilenamePattern = true;
-            overlay.filenamePattern = parser.value(filenameOption);
-        }
-        if (parser.isSet(trayOption)) {
-            overlay.hasDisabledTrayIcon = true;
-            overlay.disabledTrayIcon = parser.value(trayOption) == "false";
-        }
-        if (parser.isSet(notificationOption)) {
-            overlay.hasShowDesktopNotification = true;
-            overlay.showDesktopNotification = parser.value(notificationOption) == "true";
-        }
-        if (parser.isSet(mainColorOption)) {
-            overlay.hasUiColor = true;
-            overlay.uiColor = QColor(parser.value(mainColorOption));
-        }
-        if (parser.isSet(contrastColorOption)) {
-            overlay.hasContrastUiColor = true;
-            overlay.contrastUiColor = QColor(parser.value(contrastColorOption));
-        }
-        if (acceptOnSelect) {
-            overlay.hasAcceptOnSelect = true;
-            overlay.acceptOnSelect = true;
-        }
-        if (!region.isEmpty()) {
-            overlay.hasRegion = true;
-            overlay.region = region;
-        }
-        if (pin) {
-            overlay.hasPinWindowGeometry = true;
-        }
-
         CaptureRequest req(CaptureRequest::GRAPHICAL_MODE, delay, path);
-        req.setRuntimeOverlay(overlay);
         if (!region.isEmpty()) {
             auto selectionRegion = Region().value(region).toRect();
             req.setInitialSelection(selectionRegion);
@@ -587,31 +538,7 @@ int main(int argc, char* argv[])
         bool clipboard = parser.isSet(clipboardOption);
         bool raw = parser.isSet(rawImageOption);
 
-        // 设置 RuntimeConfigOverlay 绑定到 CaptureRequest 生命周期
-        RuntimeConfigOverlay overlay;
-        if (!path.isEmpty()) {
-            overlay.hasSavePath = true;
-            overlay.savePath = path;
-        }
-        if (parser.isSet(filenameOption)) {
-            overlay.hasFilenamePattern = true;
-            overlay.filenamePattern = parser.value(filenameOption);
-        }
-        if (parser.isSet(notificationOption)) {
-            overlay.hasShowDesktopNotification = true;
-            overlay.showDesktopNotification = parser.value(notificationOption) == "true";
-        }
-        if (parser.isSet(mainColorOption)) {
-            overlay.hasUiColor = true;
-            overlay.uiColor = QColor(parser.value(mainColorOption));
-        }
-        if (parser.isSet(contrastColorOption)) {
-            overlay.hasContrastUiColor = true;
-            overlay.contrastUiColor = QColor(parser.value(contrastColorOption));
-        }
-
         CaptureRequest req(CaptureRequest::FULLSCREEN_MODE, delay);
-        req.setRuntimeOverlay(overlay);
         if (clipboard) {
             req.addTask(CaptureRequest::COPY);
         }
@@ -647,50 +574,12 @@ int main(int argc, char* argv[])
         bool pin = parser.isSet(pinOption);
         bool edit = parser.isSet(editOption);
 
-        // 设置 RuntimeConfigOverlay 绑定到 CaptureRequest 生命周期
-        RuntimeConfigOverlay overlay;
-        if (!path.isEmpty()) {
-            overlay.hasSavePath = true;
-            overlay.savePath = path;
-        }
-        if (parser.isSet(filenameOption)) {
-            overlay.hasFilenamePattern = true;
-            overlay.filenamePattern = parser.value(filenameOption);
-        }
-        if (parser.isSet(notificationOption)) {
-            overlay.hasShowDesktopNotification = true;
-            overlay.showDesktopNotification = parser.value(notificationOption) == "true";
-        }
-        if (parser.isSet(trayOption)) {
-            overlay.hasDisabledTrayIcon = true;
-            overlay.disabledTrayIcon = parser.value(trayOption) == "false";
-        }
-        if (parser.isSet(mainColorOption)) {
-            overlay.hasUiColor = true;
-            overlay.uiColor = QColor(parser.value(mainColorOption));
-        }
-        if (parser.isSet(contrastColorOption)) {
-            overlay.hasContrastUiColor = true;
-            overlay.contrastUiColor = QColor(parser.value(contrastColorOption));
-        }
-        if (!region.isEmpty()) {
-            overlay.hasRegion = true;
-            overlay.region = region;
-        }
-        if (pin) {
-            overlay.hasPinWindowGeometry = true;
-        }
-
         CaptureRequest req(CaptureRequest::SCREEN_MODE, delay, screenNumber);
-        req.setRuntimeOverlay(overlay);
         if (edit) {
-            CaptureRequest guiReq(CaptureRequest::GRAPHICAL_MODE, delay);
-            guiReq.setRuntimeOverlay(overlay);
-            guiReq.setSelectedMonitor(screenNumber >= 0 ? screenNumber : -1);
-            if (guiReq.hasSelectedMonitor()) {
-                // keep monitor selection
+            req = CaptureRequest(CaptureRequest::GRAPHICAL_MODE, delay);
+            if (screenNumber >= 0) {
+                req.setSelectedMonitor(screenNumber);
             }
-            req = guiReq;
         }
 
         if (!region.isEmpty()) {
@@ -737,7 +626,7 @@ int main(int argc, char* argv[])
                             mainColor || contrastColor || check);
         if (check) {
             AbstractLogger err = AbstractLogger::error(AbstractLogger::Stderr);
-            bool ok = ConfigManager::instance()->checkForErrors(&err);
+            bool ok = ConfigHandler().checkForErrors(&err);
             if (ok) {
                 AbstractLogger::info()
                   << QStringLiteral("No errors detected.\n");
@@ -754,23 +643,19 @@ int main(int argc, char* argv[])
             Flameshot::instance()->config();
             qApp->exec();
         } else {
-            ConfigManager* config = ConfigManager::instance();
+            ConfigHandler config;
 
             if (autostart) {
-                config->setStartupLaunch(parser.value(autostartOption) ==
+                config.setStartupLaunch(parser.value(autostartOption) ==
                                         "true");
             }
             if (notification) {
-                PostCaptureActionConfig postConfig = config->postCaptureActionConfig();
-                postConfig.showDesktopNotification =
-                  parser.value(notificationOption) == "true";
-                config->setPostCaptureActionConfig(postConfig);
+                config.setShowDesktopNotification(
+                  parser.value(notificationOption) == "true");
             }
             if (filename) {
                 QString newFilename(parser.value(filenameOption));
-                FilenameConfig filenameConfig = config->filenameConfig();
-                filenameConfig.filenamePattern = newFilename;
-                config->setFilenameConfig(filenameConfig);
+                config.setFilenamePattern(newFilename);
                 FileNameHandler fh;
                 QTextStream(stdout)
                   << QStringLiteral("The new pattern is '%1'\n"
@@ -778,20 +663,18 @@ int main(int argc, char* argv[])
                        .arg(newFilename, fh.parsedPattern());
             }
             if (tray) {
-                TrayConfig trayConfig = config->trayConfig();
-                trayConfig.disabledTrayIcon = parser.value(trayOption) == "false";
-                config->setTrayConfig(trayConfig);
+                config.setDisabledTrayIcon(parser.value(trayOption) == "false");
             }
             if (mainColor) {
                 // TODO use value handler
                 QString colorCode = parser.value(mainColorOption);
                 QColor parsedColor(colorCode);
-                config->setUiColor(parsedColor);
+                config.setUiColor(parsedColor);
             }
             if (contrastColor) {
                 QString colorCode = parser.value(contrastColorOption);
                 QColor parsedColor(colorCode);
-                config->setContrastUiColor(parsedColor);
+                config.setContrastUiColor(parsedColor);
             }
         }
     }

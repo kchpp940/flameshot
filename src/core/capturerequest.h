@@ -6,7 +6,6 @@
 #include <QPixmap>
 #include <QString>
 #include <QVariant>
-#include "utils/configdomains.h"
 
 class CaptureRequest
 {
@@ -45,9 +44,6 @@ public:
     ExportTask tasks() const;
     QRect initialSelection() const;
 
-    RuntimeConfigOverlay runtimeOverlay() const;
-    void setRuntimeOverlay(const RuntimeConfigOverlay& overlay);
-
     void addTask(ExportTask task);
     void removeTask(ExportTask task);
     void addSaveTask(const QString& path = QString());
@@ -66,7 +62,6 @@ private:
     QRect m_pinWindowGeometry, m_initialSelection;
     int m_selectedMonitor;
     bool m_hasSelectedMonitor;
-    RuntimeConfigOverlay m_runtimeOverlay;
 
     CaptureRequest() {}
 };

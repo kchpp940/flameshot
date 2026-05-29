@@ -3,7 +3,7 @@
 
 #include "filenameeditor.h"
 #include "config/strftimechooserwidget.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 #include "utils/filenamehandler.h"
 
 #include <QHBoxLayout>
@@ -83,7 +83,7 @@ void FileNameEditor::initWidgets()
     // clear
     m_clearButton = new QPushButton(tr("Clear"), this);
     connect(m_clearButton, &QPushButton::clicked, this, [this]() {
-        m_nameEditor->setText(ConfigManager::instance()->filenamePatternDefault());
+        m_nameEditor->setText(ConfigHandler().filenamePatternDefault());
         m_nameEditor->selectAll();
         m_nameEditor->setFocus();
     });
@@ -93,9 +93,7 @@ void FileNameEditor::initWidgets()
 void FileNameEditor::savePattern()
 {
     QString pattern = m_nameEditor->text();
-    FilenameConfig config = ConfigManager::instance()->filenameConfig();
-    config.filenamePattern = pattern;
-    ConfigManager::instance()->setFilenameConfig(config);
+    ConfigHandler().setFilenamePattern(pattern);
 }
 
 void FileNameEditor::showParsedPattern(const QString& p)
@@ -106,7 +104,7 @@ void FileNameEditor::showParsedPattern(const QString& p)
 
 void FileNameEditor::resetName()
 {
-    m_nameEditor->setText(ConfigManager::instance()->filenameConfig().filenamePattern);
+    m_nameEditor->setText(ConfigHandler().filenamePattern());
 }
 
 void FileNameEditor::addToNameEditor(const QString& s)
@@ -117,6 +115,6 @@ void FileNameEditor::addToNameEditor(const QString& s)
 
 void FileNameEditor::updateComponents()
 {
-    m_nameEditor->setText(ConfigManager::instance()->filenameConfig().filenamePattern);
+    m_nameEditor->setText(ConfigHandler().filenamePattern());
     m_outputLabel->setText(m_nameHandler->parsedPattern());
 }

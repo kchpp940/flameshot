@@ -3,7 +3,7 @@
 
 #include "capturerequest.h"
 #include "config/cacheutils.h"
-#include "utils/configmanager.h"
+#include "utils/confighandler.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -23,8 +23,9 @@ CaptureRequest::CaptureRequest(CaptureRequest::CaptureMode mode,
   , m_hasSelectedMonitor(false)
 {
 
+    ConfigHandler config;
     if (m_mode == CaptureRequest::CaptureMode::GRAPHICAL_MODE &&
-        ConfigManager::instance()->savePathConfig().saveLastRegion) {
+        config.saveLastRegion()) {
         setInitialSelection(getLastRegion());
     }
 }
@@ -103,14 +104,4 @@ int CaptureRequest::selectedMonitor() const
 bool CaptureRequest::hasSelectedMonitor() const
 {
     return m_hasSelectedMonitor;
-}
-
-RuntimeConfigOverlay CaptureRequest::runtimeOverlay() const
-{
-    return m_runtimeOverlay;
-}
-
-void CaptureRequest::setRuntimeOverlay(const RuntimeConfigOverlay& overlay)
-{
-    m_runtimeOverlay = overlay;
 }
