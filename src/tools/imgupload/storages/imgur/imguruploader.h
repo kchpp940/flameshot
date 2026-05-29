@@ -12,12 +12,23 @@ class QNetworkReply;
 class QNetworkAccessManager;
 class QUrl;
 
+struct ImgurUploadResult
+{
+    QString url;
+    QString deleteHash;
+    QString fileName;
+    bool success = false;
+};
+
 class ImgurUploader : public ImgUploaderBase
 {
     Q_OBJECT
 public:
     explicit ImgurUploader(const QPixmap& capture, QWidget* parent = nullptr);
     void deleteImage(const QString& fileName, const QString& deleteToken);
+
+signals:
+    void uploadResultReady(const ImgurUploadResult& result);
 
 private slots:
     void handleReply(QNetworkReply* reply);

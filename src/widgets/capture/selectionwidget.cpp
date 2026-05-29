@@ -20,8 +20,6 @@ SelectionWidget::SelectionWidget(QColor c, QWidget* parent)
   , m_color(std::move(c))
   , m_activeSide(NO_SIDE)
   , m_ignoreMouse(false)
-  , m_snapGuideManager(nullptr)
-  , m_snapEnabled(true)
 {
     // prevents this widget from consuming CaptureToolButton mouse events
     setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -188,8 +186,6 @@ void SelectionWidget::parentMouseReleaseEvent(QMouseEvent* e)
     }
 
     m_activeSide = NO_SIDE;
-    m_activeSnapGuides.clear();
-    emit snapGuidesUpdated(m_activeSnapGuides);
     updateCursor();
     emit geometrySettled();
 }
@@ -359,29 +355,7 @@ void SelectionWidget::parentMouseMoveEvent(QMouseEvent* e)
             break;
         default:
             if (m_activeSide) {
-                QPoint targetPos = this->pos() + pos - m_dragStartPos;
-                QRect originalGeom = geometry();
-
-                // Apply snap to guides when moving (exclude self)
-                if (m_snapEnabled && m_snapGuideManager) {
-                    SnapGuideManager::SnapResult result =
-                      m_snapGuideManager->snapMove(targetPos,
-                                                    originalGeom,
-                                                    originalGeom);
-                    if (result.snapped) {
-                        targetPos = result.snappedPoint;
-                        m_activeSnapGuides = result.activeGuides;
-                        emit snapGuidesUpdated(m_activeSnapGuides);
-                    } else {
-                        m_activeSnapGuides.clear();
-                        emit snapGuidesUpdated(m_activeSnapGuides);
-                    }
-                } else {
-                    m_activeSnapGuides.clear();
-                    emit snapGuidesUpdated(m_activeSnapGuides);
-                }
-
-                move(targetPos);
+                move(this->pos() + pos - m_dragStartPos);
                 m_dragStartPos = pos;
                 /* do nothing special in case of preserveAspect */
             }
@@ -396,31 +370,6 @@ void SelectionWidget::parentMouseMoveEvent(QMouseEvent* e)
             newBottomRight =
               geom.bottomRight() + deltaBottomRight - deltaTopLeft;
         }
-        QRect targetGeom = QRect(newTopLeft, newBottomRight).normalized();
-
-        // Apply snap to guides when resizing (only snap dragging edges, exclude self)
-        if (m_snapEnabled && m_snapGuideManager) {
-            SnapGuideManager::DragModes dragMode = convertToDragMode(mouseSide);
-            SnapGuideManager::SnapResult result =
-              m_snapGuideManager->snapResize(geom,
-                                              targetGeom,
-                                              dragMode,
-                                              geom);
-            if (result.snapped) {
-                targetGeom = result.snappedRect;
-                newTopLeft = targetGeom.topLeft();
-                newBottomRight = targetGeom.bottomRight();
-                m_activeSnapGuides = result.activeGuides;
-                emit snapGuidesUpdated(m_activeSnapGuides);
-            } else {
-                m_activeSnapGuides.clear();
-                emit snapGuidesUpdated(m_activeSnapGuides);
-            }
-        } else {
-            m_activeSnapGuides.clear();
-            emit snapGuidesUpdated(m_activeSnapGuides);
-        }
-
         geom = { newTopLeft, newBottomRight };
         setGeometry(geom.normalized());
         m_activeSide = getProperSide(m_activeSide, geom);
@@ -617,24 +566,4 @@ void SelectionWidget::setGeometryByKeyboard(const QRect& r)
             &SelectionWidget::geometrySettled,
             Qt::UniqueConnection);
     timer.start(400);
-}
-
-SnapGuideManager::DragModes SelectionWidget::convertToDragMode(SideType side) const
-{
-    SnapGuideManager::DragModes dragMode = SnapGuideManager::DRAG_MOVE;
-
-    if (side & TOP_SIDE) {
-        dragMode |= SnapGuideManager::DRAG_TOP;
-    }
-    if (side & BOTTOM_SIDE) {
-        dragMode |= SnapGuideManager::DRAG_BOTTOM;
-    }
-    if (side & LEFT_SIDE) {
-        dragMode |= SnapGuideManager::DRAG_LEFT;
-    }
-    if (side & RIGHT_SIDE) {
-        dragMode |= SnapGuideManager::DRAG_RIGHT;
-    }
-
-    return dragMode;
 }

@@ -46,6 +46,8 @@ private slots:
     void autostartChanged(bool checked);
     void historyConfirmationToDelete(bool checked);
     void uploadHistoryMaxChanged(int max);
+    void openUploadHistory();
+    void cleanupInvalidHistoryRecords();
     void undoLimit(int limit);
     void saveAfterCopyChanged(bool checked);
     void changeSavePath();
@@ -61,12 +63,6 @@ private slots:
     void setJpegQuality(int v);
     void setReverseArrow(bool checked);
     void setInsecurePixelate(bool checked);
-    void setSnapToGuides(bool checked);
-    void setSnapToScreenEdge(bool checked);
-    void setSnapToObjectEdge(bool checked);
-    void setSnapToCenterLine(bool checked);
-    void setSnapToSpacingGuide(bool checked);
-    void setSnapThreshold(int v);
 #if !defined(Q_OS_MACOS)
     void captureActiveMonitorChanged(bool checked);
 #endif
@@ -114,12 +110,6 @@ private:
     void initJpegQuality();
     void initReverseArrow();
     void initInsecurePixelate();
-    void initSnapToGuides();
-    void initSnapToScreenEdge();
-    void initSnapToObjectEdge();
-    void initSnapToCenterLine();
-    void initSnapToSpacingGuide();
-    void initSnapThreshold();
 #if !defined(Q_OS_MACOS)
     void initCaptureActiveMonitor();
 #endif
@@ -165,6 +155,8 @@ private:
     QCheckBox* m_historyConfirmationToDelete;
     QCheckBox* m_useJpgForClipboard;
     QSpinBox* m_uploadHistoryMax;
+    QPushButton* m_viewUploadHistoryBtn;
+    QPushButton* m_cleanupHistoryBtn;
     QSpinBox* m_undoLimit;
     QComboBox* m_setSaveAsFileExtension;
     QCheckBox* m_predefinedColorPaletteLarge;
@@ -177,12 +169,6 @@ private:
     QSpinBox* m_jpegQuality;
     QCheckBox* m_reverseArrow;
     QCheckBox* m_insecurePixelate;
-    QCheckBox* m_snapToGuides;
-    QCheckBox* m_snapToScreenEdge;
-    QCheckBox* m_snapToObjectEdge;
-    QCheckBox* m_snapToCenterLine;
-    QCheckBox* m_snapToSpacingGuide;
-    QSpinBox* m_snapThreshold;
 #if !defined(Q_OS_MACOS)
     QCheckBox* m_captureActiveMonitor;
 #endif

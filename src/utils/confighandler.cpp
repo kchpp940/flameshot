@@ -137,12 +137,6 @@ static QMap<class QString, QSharedPointer<ValueHandler>>
     OPTION("jpegQuality"                 , BoundedInt        ( 0,100,75      )),
     OPTION("reverseArrow"                ,Bool               ( false         )),
     OPTION("insecurePixelate"            ,Bool               ( false         )),
-    OPTION("snapToGuides"                ,Bool               ( true          )),
-    OPTION("snapToScreenEdge"            ,Bool               ( true          )),
-    OPTION("snapToObjectEdge"            ,Bool               ( true          )),
-    OPTION("snapToCenterLine"            ,Bool               ( true          )),
-    OPTION("snapToSpacingGuide"          ,Bool               ( true          )),
-    OPTION("snapThreshold"               , BoundedInt        ( 1, 20, 8      )),
 #if defined(Q_OS_WIN)
     // Not visible on settings dialog
     OPTION("ignorePrntScrForcesSnipping" ,Bool               ( false         )),

@@ -3,10 +3,12 @@
 
 #include "imguploaderbase.h"
 #include "core/flameshotdaemon.h"
+#include "tools/imgupload/imguploadermanager.h"
 #include "utils/confighandler.h"
 #include "utils/globalvalues.h"
 #include "utils/history.h"
 #include "utils/screenshotsaver.h"
+#include "utils/uploadstore.h"
 #include "widgets/imagelabel.h"
 #include "widgets/loadspinner.h"
 #include "widgets/notificationwidget.h"
@@ -57,6 +59,16 @@ ImgUploaderBase::ImgUploaderBase(const QPixmap& capture, QWidget* parent)
     m_vLayout->addWidget(m_infoLabel);
 
     setAttribute(Qt::WA_DeleteOnClose);
+}
+
+void ImgUploaderBase::setCurrentRecord(const UploadRecord& record)
+{
+    m_currentRecord = record;
+}
+
+const UploadRecord& ImgUploaderBase::currentRecord() const
+{
+    return m_currentRecord;
 }
 
 LoadSpinner* ImgUploaderBase::spinner()
@@ -127,11 +139,13 @@ void ImgUploaderBase::showPostUploadDialog()
     m_vLayout->addLayout(m_hLayout);
 
     m_copyUrlButton = new QPushButton(tr("Copy URL"));
+    m_copyDeleteUrlButton = new QPushButton(tr("Copy Delete Link"));
     m_openUrlButton = new QPushButton(tr("Open URL"));
     m_openDeleteUrlButton = new QPushButton(tr("Delete image"));
     m_toClipboardButton = new QPushButton(tr("Image to Clipboard."));
     m_saveToFilesystemButton = new QPushButton(tr("Save image"));
     m_hLayout->addWidget(m_copyUrlButton);
+    m_hLayout->addWidget(m_copyDeleteUrlButton);
     m_hLayout->addWidget(m_openUrlButton);
     m_hLayout->addWidget(m_openDeleteUrlButton);
     m_hLayout->addWidget(m_toClipboardButton);
@@ -139,6 +153,10 @@ void ImgUploaderBase::showPostUploadDialog()
 
     connect(
       m_copyUrlButton, &QPushButton::clicked, this, &ImgUploaderBase::copyURL);
+    connect(m_copyDeleteUrlButton,
+            &QPushButton::clicked,
+            this,
+            &ImgUploaderBase::copyDeleteURL);
     connect(
       m_openUrlButton, &QPushButton::clicked, this, &ImgUploaderBase::openURL);
     connect(m_openDeleteUrlButton,
@@ -166,21 +184,52 @@ void ImgUploaderBase::openURL()
 
 void ImgUploaderBase::copyURL()
 {
-    FlameshotDaemon::copyToClipboard(m_imageURL.toString());
-    m_notification->showMessage(tr("URL copied to clipboard."));
+    QString url = m_currentRecord.url.isEmpty() ? m_imageURL.toString()
+                                                : m_currentRecord.url;
+    FlameshotDaemon::copyToClipboard(url, tr("URL copied to clipboard."));
+    if (m_notification) {
+        m_notification->showMessage(tr("URL copied to clipboard."));
+    }
+}
+
+void ImgUploaderBase::copyDeleteURL()
+{
+    QString deleteUrl = m_currentRecord.deleteUrl;
+    if (deleteUrl.isEmpty() && !m_currentImageName.isEmpty()) {
+        History history;
+        HistoryFileName unpack = history.unpackFileName(m_currentImageName);
+        deleteUrl = QStringLiteral("https://imgur.com/delete/%1")
+                      .arg(unpack.token);
+    }
+    if (!deleteUrl.isEmpty()) {
+        FlameshotDaemon::copyToClipboard(
+          deleteUrl, tr("Delete link copied to clipboard."));
+        if (m_notification) {
+            m_notification->showMessage(
+              tr("Delete link copied to clipboard."));
+        }
+    }
 }
 
 void ImgUploaderBase::copyImage()
 {
     FlameshotDaemon::copyToClipboard(m_pixmap);
-    m_notification->showMessage(tr("Screenshot copied to clipboard."));
+    if (m_notification) {
+        m_notification->showMessage(tr("Screenshot copied to clipboard."));
+    }
 }
 
 void ImgUploaderBase::deleteCurrentImage()
 {
-    History history;
-    HistoryFileName unpackFileName = history.unpackFileName(m_currentImageName);
-    deleteImage(unpackFileName.file, unpackFileName.token);
+    if (!m_currentRecord.id.isEmpty()) {
+        ImgUploaderManager::instance()->deleteRecordRemote(
+          m_currentRecord.id);
+    } else if (!m_currentImageName.isEmpty()) {
+        History history;
+        HistoryFileName unpackFileName =
+          history.unpackFileName(m_currentImageName);
+        deleteImage(unpackFileName.file, unpackFileName.token);
+    }
 }
 
 void ImgUploaderBase::saveScreenshotToFilesystem()

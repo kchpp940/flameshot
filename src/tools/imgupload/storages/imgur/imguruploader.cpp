@@ -41,19 +41,28 @@ void ImgurUploader::handleReply(QNetworkReply* reply)
 
         auto deleteToken = data[QStringLiteral("deletehash")].toString();
 
-        // save history
+        // extract file name from URL
         m_currentImageName = imageURL().toString();
         int lastSlash = m_currentImageName.lastIndexOf("/");
         if (lastSlash >= 0) {
             m_currentImageName = m_currentImageName.mid(lastSlash + 1);
         }
 
-        // save image to history
+        // pack fileName with service info and delete token for legacy history
         History history;
-        m_currentImageName =
+        QString packedFileName =
           history.packFileName("imgur", deleteToken, m_currentImageName);
-        history.save(pixmap(), m_currentImageName);
+        history.save(pixmap(), packedFileName);
 
+        // emit raw upload result - manager will handle persistence
+        ImgurUploadResult result;
+        result.success = true;
+        result.url = imageURL().toString();
+        result.deleteHash = deleteToken;
+        result.fileName = packedFileName;
+        emit uploadResultReady(result);
+
+        // legacy signal for backwards compatibility
         emit uploadOk(imageURL());
     } else {
         QString status;

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "utils/uploadstore.h"
+
 #include <QUrl>
 #include <QWidget>
 
@@ -35,8 +37,12 @@ public:
                              const QString& deleteToken) = 0;
     virtual void upload() = 0;
 
+    void setCurrentRecord(const UploadRecord& record);
+    const UploadRecord& currentRecord() const;
+
 signals:
     void uploadOk(const QUrl& url);
+    void uploadCompleted(const UploadRecord& record);
     void deleteOk();
 
 public slots:
@@ -46,6 +52,7 @@ private slots:
     void startDrag();
     void openURL();
     void copyURL();
+    void copyDeleteURL();
     void copyImage();
     void deleteCurrentImage();
     void saveScreenshotToFilesystem();
@@ -62,10 +69,12 @@ private:
     QPushButton* m_openUrlButton;
     QPushButton* m_openDeleteUrlButton;
     QPushButton* m_copyUrlButton;
+    QPushButton* m_copyDeleteUrlButton;
     QPushButton* m_toClipboardButton;
     QPushButton* m_saveToFilesystemButton;
     QUrl m_imageURL;
     NotificationWidget* m_notification;
+    UploadRecord m_currentRecord;
 
 public:
     QString m_currentImageName;

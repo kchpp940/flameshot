@@ -19,9 +19,7 @@
 #include "widgets/capture/capturetoolobjects.h"
 #include "widgets/capture/magnifierwidget.h"
 #include "widgets/capture/selectionwidget.h"
-#include "widgets/capture/snapguidemanager.h"
 
-#include <QLine>
 #include <QMessageBox>
 #include <QPointer>
 #include <QTimer>
@@ -233,15 +231,5 @@ private:
     bool m_displayGrid{ false };
     int m_gridSize{ 10 };
 
-    // Snap guides
-    SnapGuideManager* m_snapGuideManager;
-    QList<QLine> m_activeSnapGuides;
-    bool m_snapEnabled{ true };
-
     bool m_clipboardWorkaroundDone{ false };
-
-    void initSnapGuides();
-    void updateSnapGuideManager();
-    SnapGuideManager::GuideTypes getEnabledGuideTypes() const;
-    void drawSnapGuides(QPainter* painter);
 };

@@ -5,6 +5,7 @@ target_sources(
           filenamehandler.h
           screengrabber.h
           systemnotification.h
+          uploadstore.h
           valuehandler.h
           strfparse.h
 )
@@ -17,6 +18,7 @@ target_sources(
           monitorpreview.cpp
           confighandler.cpp
           systemnotification.cpp
+          uploadstore.cpp
           valuehandler.cpp
           screenshotsaver.cpp
           globalvalues.cpp

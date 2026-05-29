@@ -77,7 +77,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
   , m_xywhDisplay(false)
   , m_existingObjectIsChanged(false)
   , m_startMove(false)
-  , m_snapGuideManager(nullptr)
   , m_clipboardWorkaroundDone(false)
 
 {
@@ -225,7 +224,6 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
 
     initButtons();
     initSelection(); // button handler must be initialized before
-    initSnapGuides();
     initShortcuts(); // must be called after initSelection
     // init magnify
     if (m_config.showMagnifier()) {
@@ -778,11 +776,6 @@ void CaptureWidget::paintEvent(QPaintEvent* paintEvent)
     // draw inactive region
     drawInactiveRegion(&painter);
 
-    // draw snap guides
-    painter.save();
-    drawSnapGuides(&painter);
-    painter.restore();
-
     if (!isActiveWindow()) {
         drawErrorMessage(
           tr("Flameshot has lost focus. Keyboard shortcuts won't "
@@ -1008,28 +1001,7 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
             // update the old region of the selection, margins are added to
             // ensure selection outline is updated too
             update(paddedUpdateRect(activeTool->boundingRect()));
-
-            QPoint targetPos = e->pos() - m_activeToolOffsetToMouseOnStart;
-            QRect originalRect = activeTool->boundingRect();
-
-            // Apply snap to guides (exclude current dragging object)
-            if (m_snapEnabled && m_snapGuideManager) {
-                updateSnapGuideManager();
-                SnapGuideManager::SnapResult result =
-                  m_snapGuideManager->snapMove(targetPos,
-                                                originalRect,
-                                                originalRect);
-                if (result.snapped) {
-                    targetPos = result.snappedPoint;
-                    m_activeSnapGuides = result.activeGuides;
-                } else {
-                    m_activeSnapGuides.clear();
-                }
-            } else {
-                m_activeSnapGuides.clear();
-            }
-
-            activeTool->move(targetPos);
+            activeTool->move(e->pos() - m_activeToolOffsetToMouseOnStart);
             drawToolsData();
         }
     } else if (m_activeTool) {
@@ -1059,8 +1031,6 @@ void CaptureWidget::mouseMoveEvent(QMouseEvent* e)
 
 void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
 {
-    m_activeSnapGuides.clear();
-
     if (e->button() == Qt::LeftButton && m_colorPicker->isVisible()) {
         // Color picker
         if (m_colorPicker->isVisible() && m_panel->activeLayerIndex() >= 0 &&
@@ -1094,7 +1064,6 @@ void CaptureWidget::mouseReleaseEvent(QMouseEvent* e)
 
     updateSelectionState();
     updateCursor();
-    update();
 }
 
 /**
@@ -1149,13 +1118,7 @@ void CaptureWidget::keyPressEvent(QKeyEvent* e)
         return;
     } else if (e->key() == Qt::Key_Control) {
         m_adjustmentButtonPressed = true;
-        m_snapEnabled = false;
-        m_activeSnapGuides.clear();
-        if (m_selection) {
-            m_selection->setSnapEnabled(false);
-        }
         updateCursor();
-        update();
     } else if (e->key() == Qt::Key_Enter) {
         // Make no difference for Return and Enter keys
         QCoreApplication::postEvent(
@@ -1168,11 +1131,6 @@ void CaptureWidget::keyReleaseEvent(QKeyEvent* e)
 {
     if (e->key() == Qt::Key_Control) {
         m_adjustmentButtonPressed = false;
-        ConfigHandler config;
-        m_snapEnabled = config.snapToGuides();
-        if (m_selection) {
-            m_selection->setSnapEnabled(m_snapEnabled);
-        }
         updateCursor();
     }
 }
@@ -1414,13 +1372,6 @@ void CaptureWidget::initSelection()
             OverlayMessage::push(m_helpMessage);
         }
     });
-    connect(m_selection,
-            &SelectionWidget::snapGuidesUpdated,
-            this,
-            [this](const QList<QLine>& guides) {
-                m_activeSnapGuides = guides;
-                update();
-            });
     if (!initialSelection.isNull()) {
         const qreal scale = m_context.screenshot.devicePixelRatio();
         initialSelection.setTop(initialSelection.top() / scale);
@@ -2131,84 +2082,4 @@ void CaptureWidget::drawInactiveRegion(QPainter* painter)
 
     painter->setClipRegion(grey);
     painter->drawRect(-1, -1, rect().width() + 1, rect().height() + 1);
-}
-
-void CaptureWidget::initSnapGuides()
-{
-    m_snapGuideManager = new SnapGuideManager();
-    m_snapEnabled = m_config.snapToGuides();
-    m_snapGuideManager->setSnapThreshold(m_config.snapThreshold());
-    m_snapGuideManager->setScreenRect(rect());
-
-    // Set snap guide manager for selection widget
-    if (m_selection) {
-        m_selection->setSnapGuideManager(m_snapGuideManager);
-        m_selection->setSnapEnabled(m_snapEnabled);
-    }
-
-    updateSnapGuideManager();
-}
-
-void CaptureWidget::updateSnapGuideManager()
-{
-    if (!m_snapGuideManager) {
-        return;
-    }
-
-    QList<QRect> objectRects;
-    for (const auto& tool : m_captureToolObjects.captureToolObjects()) {
-        if (tool && !tool->boundingRect().isNull()) {
-            objectRects << tool->boundingRect();
-        }
-    }
-
-    if (m_selection && m_selection->isVisible()) {
-        objectRects << m_selection->geometry();
-    }
-
-    m_snapGuideManager->setObjectRects(objectRects);
-    m_snapGuideManager->setEnabledGuides(getEnabledGuideTypes());
-}
-
-SnapGuideManager::GuideTypes CaptureWidget::getEnabledGuideTypes() const
-{
-    SnapGuideManager::GuideTypes types = SnapGuideManager::NO_GUIDE;
-
-    ConfigHandler config;
-    if (!m_snapEnabled || !config.snapToGuides()) {
-        return types;
-    }
-
-    if (config.snapToScreenEdge()) {
-        types |= SnapGuideManager::SCREEN_EDGE;
-    }
-    if (config.snapToObjectEdge()) {
-        types |= SnapGuideManager::OBJECT_EDGE;
-    }
-    if (config.snapToCenterLine()) {
-        types |= SnapGuideManager::CENTER_LINE;
-    }
-    if (config.snapToSpacingGuide()) {
-        types |= SnapGuideManager::SPACING_GUIDE;
-    }
-
-    return types;
-}
-
-void CaptureWidget::drawSnapGuides(QPainter* painter)
-{
-    if (m_activeSnapGuides.isEmpty()) {
-        return;
-    }
-
-    QPen originalPen = painter->pen();
-    QColor guideColor = m_uiColor;
-    guideColor.setAlpha(200);
-    painter->setPen(QPen(guideColor, 1, Qt::DashLine));
-
-    for (const QLine& line : m_activeSnapGuides) {
-        painter->drawLine(line);
-    }
-
-    painter->setPen(originalPen);
 }

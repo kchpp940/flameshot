@@ -2,18 +2,23 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "generalconf.h"
+#include "tools/imgupload/imguploadermanager.h"
 #include "utils/confighandler.h"
+#include "utils/uploadstore.h"
+#include "widgets/uploadhistory.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QImageWriter>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScreen>
 #include <QSettings>
 #include <QSizePolicy>
 #include <QSpinBox>
@@ -24,6 +29,8 @@
 GeneralConf::GeneralConf(QWidget* parent)
   : QWidget(parent)
   , m_historyConfirmationToDelete(nullptr)
+  , m_viewUploadHistoryBtn(nullptr)
+  , m_cleanupHistoryBtn(nullptr)
   , m_undoLimit(nullptr)
 {
     m_layout = new QVBoxLayout(this);
@@ -79,12 +86,6 @@ GeneralConf::GeneralConf(QWidget* parent)
     initSquareMagnifier();
     initJpegQuality();
     initReverseArrow();
-    initSnapToGuides();
-    initSnapToScreenEdge();
-    initSnapToObjectEdge();
-    initSnapToCenterLine();
-    initSnapToSpacingGuide();
-    initSnapThreshold();
     // this has to be at the end
     initConfigButtons();
     updateComponents();
@@ -119,12 +120,6 @@ void GeneralConf::_updateComponents(bool allowEmptySavePath)
     m_squareMagnifier->setChecked(config.squareMagnifier());
     m_saveLastRegion->setChecked(config.saveLastRegion());
     m_reverseArrow->setChecked(config.reverseArrow());
-    m_snapToGuides->setChecked(config.snapToGuides());
-    m_snapToScreenEdge->setChecked(config.snapToScreenEdge());
-    m_snapToObjectEdge->setChecked(config.snapToObjectEdge());
-    m_snapToCenterLine->setChecked(config.snapToCenterLine());
-    m_snapToSpacingGuide->setChecked(config.snapToSpacingGuide());
-    m_snapThreshold->setValue(config.snapThreshold());
     m_autoCloseIdleDaemon->setChecked(config.autoCloseIdleDaemon());
     m_predefinedColorPaletteLarge->setChecked(
       config.predefinedColorPaletteLarge());
@@ -593,15 +588,19 @@ void GeneralConf::historyConfirmationToDelete(bool checked)
 
 void GeneralConf::initUploadHistoryMax()
 {
-    auto* box = new QGroupBox(tr("Latest Uploads Max Size"));
+    auto* box = new QGroupBox(tr("Upload History Management"));
     box->setFlat(true);
     m_layout->addWidget(box);
 
     auto* vboxLayout = new QVBoxLayout();
     box->setLayout(vboxLayout);
 
+    auto* sizeLayout = new QHBoxLayout();
+    sizeLayout->addWidget(new QLabel(tr("Max history size:")));
+
     m_uploadHistoryMax = new QSpinBox(this);
-    m_uploadHistoryMax->setMaximum(50);
+    m_uploadHistoryMax->setMaximum(200);
+    m_uploadHistoryMax->setMinimum(5);
     QString foreground = this->palette().windowText().color().name();
     m_uploadHistoryMax->setStyleSheet(
       QStringLiteral("color: %1").arg(foreground));
@@ -610,7 +609,31 @@ void GeneralConf::initUploadHistoryMax()
             static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
             this,
             &GeneralConf::uploadHistoryMaxChanged);
-    vboxLayout->addWidget(m_uploadHistoryMax);
+    sizeLayout->addWidget(m_uploadHistoryMax);
+    sizeLayout->addStretch();
+    vboxLayout->addLayout(sizeLayout);
+
+    auto* buttonsLayout = new QHBoxLayout();
+    m_viewUploadHistoryBtn = new QPushButton(tr("View Upload History"), this);
+    m_viewUploadHistoryBtn->setToolTip(
+      tr("Open the upload history window to view and manage your uploads"));
+    connect(m_viewUploadHistoryBtn,
+            &QPushButton::clicked,
+            this,
+            &GeneralConf::openUploadHistory);
+    buttonsLayout->addWidget(m_viewUploadHistoryBtn);
+
+    m_cleanupHistoryBtn = new QPushButton(tr("Cleanup Invalid Records"), this);
+    m_cleanupHistoryBtn->setToolTip(
+      tr("Remove all deleted and expired records from history"));
+    connect(m_cleanupHistoryBtn,
+            &QPushButton::clicked,
+            this,
+            &GeneralConf::cleanupInvalidHistoryRecords);
+    buttonsLayout->addWidget(m_cleanupHistoryBtn);
+
+    buttonsLayout->addStretch();
+    vboxLayout->addLayout(buttonsLayout);
 }
 
 void GeneralConf::initUploadClientSecret()
@@ -642,6 +665,43 @@ void GeneralConf::uploadClientKeyEdited()
 void GeneralConf::uploadHistoryMaxChanged(int max)
 {
     ConfigHandler().setUploadHistoryMax(max);
+}
+
+void GeneralConf::openUploadHistory()
+{
+    static UploadHistory* historyWidget = nullptr;
+    if (historyWidget == nullptr) {
+        historyWidget = new UploadHistory;
+        historyWidget->loadHistory();
+        connect(historyWidget, &QObject::destroyed, this, []() {
+            historyWidget = nullptr;
+        });
+    }
+
+    historyWidget->show();
+    historyWidget->reload();
+    QRect position = historyWidget->frameGeometry();
+    QScreen* currentScreen = QGuiApplication::screenAt(QCursor::pos());
+    if (currentScreen) {
+        position.moveCenter(currentScreen->availableGeometry().center());
+        historyWidget->move(position.topLeft());
+    }
+}
+
+void GeneralConf::cleanupInvalidHistoryRecords()
+{
+    int cleaned = ImgUploaderManager::instance()->cleanupInvalidRecords();
+
+    if (cleaned > 0) {
+        QMessageBox::information(
+          this,
+          tr("Cleanup Complete"),
+          tr("Removed %1 invalid record(s) from history.")
+            .arg(cleaned));
+    } else {
+        QMessageBox::information(
+          this, tr("Cleanup Complete"), tr("No invalid records found."));
+    }
 }
 
 void GeneralConf::initUndoLimit()
@@ -1001,117 +1061,3 @@ void GeneralConf::useX11LegacyScreenshotChanged(bool checked)
     ConfigHandler().setUseX11LegacyScreenshot(checked);
 }
 #endif
-
-void GeneralConf::initSnapToGuides()
-{
-    m_snapToGuides = new QCheckBox(tr("Snap to guides"), this);
-    m_snapToGuides->setToolTip(
-      tr("Enable snap to guides when moving selection and objects in capture mode"));
-    m_scrollAreaLayout->addWidget(m_snapToGuides);
-    connect(m_snapToGuides,
-            &QCheckBox::clicked,
-            this,
-            &GeneralConf::setSnapToGuides);
-}
-
-void GeneralConf::setSnapToGuides(bool checked)
-{
-    ConfigHandler().setSnapToGuides(checked);
-}
-
-void GeneralConf::initSnapToScreenEdge()
-{
-    m_snapToScreenEdge =
-      new QCheckBox(tr("Snap to screen edge"), this);
-    m_snapToScreenEdge->setToolTip(
-      tr("Snap to the screen edges when moving selection and objects"));
-    m_scrollAreaLayout->addWidget(m_snapToScreenEdge);
-    connect(m_snapToScreenEdge,
-            &QCheckBox::clicked,
-            this,
-            &GeneralConf::setSnapToScreenEdge);
-}
-
-void GeneralConf::setSnapToScreenEdge(bool checked)
-{
-    ConfigHandler().setSnapToScreenEdge(checked);
-}
-
-void GeneralConf::initSnapToObjectEdge()
-{
-    m_snapToObjectEdge =
-      new QCheckBox(tr("Snap to object edge"), this);
-    m_snapToObjectEdge->setToolTip(
-      tr("Snap to other object edges when moving selection and objects"));
-    m_scrollAreaLayout->addWidget(m_snapToObjectEdge);
-    connect(m_snapToObjectEdge,
-            &QCheckBox::clicked,
-            this,
-            &GeneralConf::setSnapToObjectEdge);
-}
-
-void GeneralConf::setSnapToObjectEdge(bool checked)
-{
-    ConfigHandler().setSnapToObjectEdge(checked);
-}
-
-void GeneralConf::initSnapToCenterLine()
-{
-    m_snapToCenterLine =
-      new QCheckBox(tr("Snap to center line"), this);
-    m_snapToCenterLine->setToolTip(
-      tr("Snap to center lines when moving selection and objects"));
-    m_scrollAreaLayout->addWidget(m_snapToCenterLine);
-    connect(m_snapToCenterLine,
-            &QCheckBox::clicked,
-            this,
-            &GeneralConf::setSnapToCenterLine);
-}
-
-void GeneralConf::setSnapToCenterLine(bool checked)
-{
-    ConfigHandler().setSnapToCenterLine(checked);
-}
-
-void GeneralConf::initSnapToSpacingGuide()
-{
-    m_snapToSpacingGuide =
-      new QCheckBox(tr("Snap to spacing guide"), this);
-    m_snapToSpacingGuide->setToolTip(
-      tr("Snap to spacing guides when moving selection and objects"));
-    m_scrollAreaLayout->addWidget(m_snapToSpacingGuide);
-    connect(m_snapToSpacingGuide,
-            &QCheckBox::clicked,
-            this,
-            &GeneralConf::setSnapToSpacingGuide);
-}
-
-void GeneralConf::setSnapToSpacingGuide(bool checked)
-{
-    ConfigHandler().setSnapToSpacingGuide(checked);
-}
-
-void GeneralConf::initSnapThreshold()
-{
-    auto* tobox = new QHBoxLayout();
-
-    int threshold = ConfigHandler().snapThreshold();
-    m_snapThreshold = new QSpinBox();
-    m_snapThreshold->setRange(1, 20);
-    m_snapThreshold->setToolTip(
-      tr("Snap sensitivity in pixels; Higher number is more sensitive"));
-    m_snapThreshold->setValue(threshold);
-    tobox->addWidget(m_snapThreshold);
-    tobox->addWidget(new QLabel(tr("Snap threshold (pixels)")));
-
-    m_scrollAreaLayout->addLayout(tobox);
-    connect(m_snapThreshold,
-            static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
-            this,
-            &GeneralConf::setSnapThreshold);
-}
-
-void GeneralConf::setSnapThreshold(int v)
-{
-    ConfigHandler().setSnapThreshold(v);
-}
