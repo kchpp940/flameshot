@@ -69,12 +69,7 @@ void ImgurUploader::handleReply(QNetworkReply* reply)
             }
         }
 
-        QString errorMsg = reply->errorString();
-        if (!status.isEmpty()) {
-            errorMsg += "\n" + status;
-        }
-        setInfoLabelText(errorMsg);
-        emit uploadFailed(errorMsg);
+        setInfoLabelText(reply->errorString() + "\n" + status);
     }
     new QShortcut(Qt::Key_Escape, this, SLOT(close()));
 }

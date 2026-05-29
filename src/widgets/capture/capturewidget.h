@@ -16,7 +16,7 @@
 #include "utils/confighandler.h"
 #include "widgets/capture/buttonhandler.h"
 #include "widgets/capture/capturetoolbutton.h"
-#include "widgets/capture/capturetoolobjects.h"
+#include "widgets/capture/layermodel.h"
 #include "widgets/capture/magnifierwidget.h"
 #include "widgets/capture/selectionwidget.h"
 
@@ -53,7 +53,6 @@ public:
     ~CaptureWidget();
 
     QPixmap pixmap();
-    void setCaptureToolObjects(const CaptureToolObjects& captureToolObjects);
 #if !defined(DISABLE_UPDATE_CHECKER)
     void showAppUpdateNotification(const QString& appLatestVersion,
                                    const QString& appLatestUrl);
@@ -94,8 +93,8 @@ private slots:
 
     void startColorGrab();
 
-public:
-    void removeToolObject(int index = -1);
+public slots:
+    void removeToolObject(int index);
     void showxywh();
 
 protected:
@@ -113,7 +112,7 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
-    void pushObjectsStateToUndoStack();
+    void pushObjectsStateToUndoStack(const LayerModelSnapshot& beforeSnapshot);
     void releaseActiveTool();
     void uncheckActiveTool();
     int selectToolItemAtPos(const QPoint& pos);
@@ -209,8 +208,8 @@ private:
     SelectionWidget::SideType m_mouseOverHandle;
 
     QMap<CaptureTool::Type, CaptureTool*> m_tools;
-    CaptureToolObjects m_captureToolObjects;
-    CaptureToolObjects m_captureToolObjectsBackup;
+    LayerModel* m_layerModel;
+    LayerModelSnapshot m_beforeSnapshot;
 
     QPoint m_mousePressedPos;
     QPoint m_activeToolOffsetToMouseOnStart;

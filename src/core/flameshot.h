@@ -4,7 +4,6 @@
 #pragma once
 
 #include "core/capturerequest.h"
-#include "core/captureexportpipeline.h"
 
 #include <QObject>
 #include <QPointer>
@@ -88,7 +87,6 @@ private:
     // class members
     static Origin m_origin;
     bool m_haveExternalWidget;
-    CaptureExportPipeline* m_exportPipeline;
 
     QPointer<CaptureWidget> m_captureWindow;
     QPointer<InfoWindow> m_infoWindow;

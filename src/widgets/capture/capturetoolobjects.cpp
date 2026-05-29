@@ -43,7 +43,7 @@ void CaptureToolObjects::clear()
     m_captureToolObjects.clear();
 }
 
-QList<QPointer<CaptureTool>> CaptureToolObjects::captureToolObjects()
+QList<QPointer<CaptureTool>> CaptureToolObjects::captureToolObjects() const
 {
     return m_captureToolObjects;
 }

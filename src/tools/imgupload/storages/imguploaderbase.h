@@ -37,7 +37,6 @@ public:
 
 signals:
     void uploadOk(const QUrl& url);
-    void uploadFailed(const QString& errorMessage);
     void deleteOk();
 
 public slots:
