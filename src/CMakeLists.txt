@@ -313,30 +313,195 @@ foreach (FILE ${QM_FILES})
 endforeach ()
 
 # ######################################################################################################################
-# Installation
+# Installation instructions
 
-include(FlameshotInstall)
-
+include(GNUInstallDirs)
 set(INSTALL_CONFIGDIR ${CMAKE_INSTALL_LIBDIR}/cmake/Flameshot)
 
-set(LAUNCHER_EXECUTABLE "${FLAMESHOT_LAUNCHER_EXECUTABLE}")
-
-install(TARGETS flameshot
-        EXPORT flameshot-targets
-        BUNDLE DESTINATION ${FLAMESHOT_INSTALL_BINDIR}
-        RUNTIME DESTINATION ${FLAMESHOT_INSTALL_BINDIR})
-
-if(WIN32)
-    install(TARGETS flameshot-cli
-            RUNTIME DESTINATION ${FLAMESHOT_INSTALL_BINDIR})
+if(USE_LAUNCHER_ABSOLUTE_PATH)
+    set(LAUNCHER_EXECUTABLE "${CMAKE_INSTALL_FULL_BINDIR}/flameshot")
+else()
+    set(LAUNCHER_EXECUTABLE "flameshot")
 endif()
 
-flameshot_install_unix_data()
+# Install binary
+install(TARGETS flameshot
+        EXPORT flameshot-targets
+        BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if (WIN32)
+    install(TARGETS flameshot-cli
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif ()
 
-flameshot_install_translations("${QM_FILES}")
+if (UNIX)
+    # Install desktop files, completion and dbus files
+    configure_file(${CMAKE_SOURCE_DIR}/data/desktopEntry/package/org.flameshot.Flameshot.desktop
+            ${CMAKE_CURRENT_BINARY_DIR}/share/applications/org.flameshot.Flameshot.desktop @ONLY)
 
-flameshot_generate_install_manifest()
+    configure_file(${CMAKE_SOURCE_DIR}/data/appdata/org.flameshot.Flameshot.metainfo.xml
+            ${CMAKE_CURRENT_BINARY_DIR}/share/metainfo/org.flameshot.Flameshot.metainfo.xml COPYONLY)
 
-flameshot_install_windows_deps()
+    configure_file(${CMAKE_SOURCE_DIR}/data/shell-completion/flameshot.bash
+            ${CMAKE_CURRENT_BINARY_DIR}/share/bash-completion/completions/flameshot COPYONLY)
 
-flameshot_install_macOS_bundle()
+    configure_file(${CMAKE_SOURCE_DIR}/data/shell-completion/flameshot.zsh
+            ${CMAKE_CURRENT_BINARY_DIR}/share/zsh/site-functions/_flameshot COPYONLY)
+
+    configure_file(${CMAKE_SOURCE_DIR}/data/shell-completion/flameshot.fish
+            ${CMAKE_CURRENT_BINARY_DIR}/share/fish/vendor_completions.d/flameshot.fish COPYONLY)
+
+    configure_file(${CMAKE_SOURCE_DIR}/data/dbus/org.flameshot.Flameshot.xml
+            ${CMAKE_CURRENT_BINARY_DIR}/share/dbus-1/interfaces/org.flameshot.Flameshot.xml COPYONLY)
+
+    configure_file(${CMAKE_SOURCE_DIR}/data/dbus/org.flameshot.Flameshot.service.in
+            ${CMAKE_CURRENT_BINARY_DIR}/share/dbus-1/services/org.flameshot.Flameshot.service)
+
+    # Install man pages
+    configure_file(${CMAKE_SOURCE_DIR}/data/man/man1/flameshot.1
+            ${CMAKE_CURRENT_BINARY_DIR}/share/man/man1/flameshot.1 COPYONLY)
+
+    # Install Icons
+    configure_file(${CMAKE_SOURCE_DIR}/data/img/hicolor/48x48/apps/org.flameshot.Flameshot.png
+            ${CMAKE_CURRENT_BINARY_DIR}/share/icons/hicolor/48x48/apps/org.flameshot.Flameshot.png COPYONLY)
+
+    configure_file(${CMAKE_SOURCE_DIR}/data/img/hicolor/128x128/apps/org.flameshot.Flameshot.png
+            ${CMAKE_CURRENT_BINARY_DIR}/share/icons/hicolor/128x128/apps/org.flameshot.Flameshot.png COPYONLY)
+
+    configure_file(${CMAKE_SOURCE_DIR}/data/img/hicolor/scalable/apps/org.flameshot.Flameshot.svg
+            ${CMAKE_CURRENT_BINARY_DIR}/share/icons/hicolor/scalable/apps/org.flameshot.Flameshot.svg COPYONLY)
+
+    # Install icon with both names
+    configure_file(${CMAKE_SOURCE_DIR}/data/img/hicolor/48x48/apps/flameshot.png
+            ${CMAKE_CURRENT_BINARY_DIR}/share/icons/hicolor/48x48/apps/flameshot.png COPYONLY)
+
+    configure_file(${CMAKE_SOURCE_DIR}/data/img/hicolor/128x128/apps/flameshot.png
+            ${CMAKE_CURRENT_BINARY_DIR}/share/icons/hicolor/128x128/apps/flameshot.png COPYONLY)
+
+    configure_file(${CMAKE_SOURCE_DIR}/data/img/hicolor/scalable/apps/flameshot.svg
+            ${CMAKE_CURRENT_BINARY_DIR}/share/icons/hicolor/scalable/apps/flameshot.svg COPYONLY)
+
+    # Install assets
+    install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/share/ DESTINATION ${CMAKE_INSTALL_DATAROOTDIR})
+
+    # Install Translations
+    install(FILES ${QM_FILES} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/flameshot/translations)
+endif ()
+
+# windeployqt
+if (WIN32)
+    # Add CMAKE_PREFIX_PATH to search paths
+    foreach(prefix ${CMAKE_PREFIX_PATH})
+        list(APPEND WINDEPLOYQT_SEARCH_PATHS "${prefix}/bin")
+    endforeach()
+    list(APPEND WINDEPLOYQT_SEARCH_PATHS "$ENV{QTDIR}/bin")
+    
+    find_program(WINDEPLOYQT_EXE windeployqt.exe
+        PATHS ${WINDEPLOYQT_SEARCH_PATHS}
+    )
+
+    if(WINDEPLOYQT_EXE)
+        message(STATUS "windeployqt found: ${WINDEPLOYQT_EXE}")
+
+        if (CMAKE_BUILD_TYPE MATCHES Release)
+            set(BINARIES_TYPE --release)
+        else ()
+            set(BINARIES_TYPE --debug)
+        endif ()
+
+        add_custom_command(
+                TARGET flameshot
+                POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E remove_directory ${CMAKE_BINARY_DIR}/windeployqt_stuff
+                COMMAND
+                ${WINDEPLOYQT_EXE} ${BINARIES_TYPE} --no-translations --compiler-runtime --no-system-d3d-compiler
+                --no-quick-import --dir ${CMAKE_BINARY_DIR}/windeployqt_stuff $<TARGET_FILE:flameshot>
+                # copy translations manually QM_FILES
+                COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/windeployqt_stuff/translations
+                COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_BINARY_DIR}/src/translations
+                ${CMAKE_BINARY_DIR}/windeployqt_stuff/translations)
+
+        install(DIRECTORY ${CMAKE_BINARY_DIR}/windeployqt_stuff/ DESTINATION bin)
+
+
+        STRING(REGEX REPLACE "\\\\" "/" OPENSSL_ROOT_DIR "$ENV{OPENSSL_ROOT_DIR}" )
+
+        if (ENABLE_OPENSSL)
+            if (EXISTS ${OPENSSL_ROOT_DIR}/bin)
+
+                install(
+                        DIRECTORY ${OPENSSL_ROOT_DIR}/bin/
+                        DESTINATION bin
+                        FILES_MATCHING
+                        PATTERN "*.dll")
+            else ()
+                message(WARNING "Unable to find OpenSSL dlls.")
+            endif ()
+        endif ()
+
+    else ()
+        message(WARNING "Unable to find executable windeployqt.")
+    endif ()
+endif ()
+
+# macdeployqt
+if (APPLE)
+# Code signing settings - optional, set to empty string to skip signing
+    set(CODE_SIGN_IDENTITY "" CACHE STRING "Code signing identity (leave empty to skip signing)")
+    set(DMG_SIGN_IDENTITY "" CACHE STRING "DMG signing identity (leave empty to skip signing)")
+    # Custom target to create DMG (signed or unsigned)
+    add_custom_target(create_dmg
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../packaging/macos/create_dmg.sh 
+            "${CMAKE_CURRENT_BINARY_DIR}/Flameshot.app"
+            "${CMAKE_CURRENT_BINARY_DIR}/Flameshot-${PROJECT_VERSION}.dmg"
+            "${CODE_SIGN_IDENTITY}"
+            "${DMG_SIGN_IDENTITY}"
+    DEPENDS flameshot
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    COMMENT "Creating DMG"
+    VERBATIM
+    )
+
+# Always sign the app bundle (either with identity or ad hoc)
+    if(CODE_SIGN_IDENTITY AND NOT CODE_SIGN_IDENTITY STREQUAL "")
+        # Identity-based signing (requires Developer ID)
+        add_custom_command(TARGET flameshot POST_BUILD
+            COMMAND codesign --force --deep --sign "${CODE_SIGN_IDENTITY}" 
+                    --options runtime --timestamp "$<TARGET_BUNDLE_DIR:flameshot>"
+            COMMENT "Code signing app bundle with ${CODE_SIGN_IDENTITY}"
+        )
+    else()
+        # Ad hoc signing 
+        add_custom_command(TARGET flameshot POST_BUILD
+            COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:flameshot>"
+            COMMENT "Ad hoc code signing app bundle (no identity required)"
+        )
+    endif()
+   # Deploy Qt libraries and dependencies
+   find_program(MACDEPLOYQT_EXECUTABLE macdeployqt HINTS ${Qt6_DIR}/../../../bin)
+    
+   if(MACDEPLOYQT_EXECUTABLE)
+       add_custom_command(TARGET flameshot POST_BUILD
+           COMMAND ${MACDEPLOYQT_EXECUTABLE} "$<TARGET_BUNDLE_DIR:flameshot>" -verbose=2
+           COMMENT "Deploying Qt libraries"
+       )
+       
+       # Re-sign after macdeployqt (it modifies the bundle)
+       if(CODE_SIGN_IDENTITY AND NOT CODE_SIGN_IDENTITY STREQUAL "")
+           add_custom_command(TARGET flameshot POST_BUILD
+               COMMAND codesign --force --deep --sign "${CODE_SIGN_IDENTITY}" 
+                       --options runtime --timestamp "$<TARGET_BUNDLE_DIR:flameshot>"
+               COMMENT "Re-signing app bundle after Qt deployment"
+           )
+       else()
+           add_custom_command(TARGET flameshot POST_BUILD
+               COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:flameshot>"
+               COMMENT "Re-signing app bundle after Qt deployment (ad hoc)"
+           )
+       endif()
+   else()
+       message(WARNING "macdeployqt not found. App may not run on systems without Qt installed.")
+   endif()
+
+
+endif ()

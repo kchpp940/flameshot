@@ -19,24 +19,14 @@ const QString PathInfo::blackIconPath()
 
 QStringList PathInfo::translationsPaths()
 {
-    QStringList paths;
     QString binaryPath =
       QFileInfo(qApp->applicationDirPath()).absoluteFilePath();
-
-#if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
-#if defined(Q_OS_MACOS)
-    QString resourcePath = QDir::toNativeSeparators(
-      binaryPath + "/../Resources/translations");
-    paths << resourcePath;
-#else
-    paths << QStringLiteral(APP_PREFIX) + "/share/flameshot/translations"
-          << QDir::toNativeSeparators(binaryPath + "/translations")
-          << QStringLiteral("/usr/share/flameshot/translations")
-          << QStringLiteral("/usr/local/share/flameshot/translations");
-#endif
-#elif defined(Q_OS_WIN)
     QString trPath = QDir::toNativeSeparators(binaryPath + "/translations");
-    paths << trPath;
+#if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
+    return QStringList()
+           << QStringLiteral(APP_PREFIX) + "/share/flameshot/translations"
+           << trPath << QStringLiteral("/usr/share/flameshot/translations")
+           << QStringLiteral("/usr/local/share/flameshot/translations");
 #endif
-    return paths;
+    return QStringList() << trPath;
 }

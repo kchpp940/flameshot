@@ -1,0 +1,48 @@
+name: Checkout Source Code
+description: "Unified source code checkout handling push, pull_request, and workflow_dispatch events"
+
+inputs:
+  fetch-depth:
+    description: "Number of commits to fetch. 0 indicates all history"
+    required: false
+    default: "0"
+  path:
+    description: "Relative path under $GITHUB_WORKSPACE to place the repository"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: "[Checkout] Source code (push)"
+      if: github.event_name == 'push'
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: ${{ inputs.fetch-depth }}
+        path: ${{ inputs.path }}
+        ref: ${{ github.sha }}
+
+    - name: "[Checkout] Source code (pull_request)"
+      if: github.event_name == 'pull_request'
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: ${{ inputs.fetch-depth }}
+        path: ${{ inputs.path }}
+        ref: ${{ github.event.pull_request.head.sha }}
+
+    - name: "[Checkout] Source code (workflow_dispatch)"
+      if: github.event_name == 'workflow_dispatch'
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: ${{ inputs.fetch-depth }}
+        path: ${{ inputs.path }}
+        ref: ${{ github.sha }}
+
+    - name: "[Checkout] Configure git safe directory"
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        if [ -n "${{ inputs.path }}" ]; then
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/${{ inputs.path }}"
+        fi

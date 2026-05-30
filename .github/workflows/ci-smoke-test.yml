@@ -1,0 +1,297 @@
+name: CI Smoke Test
+on:
+  workflow_dispatch:
+    inputs:
+      test-build:
+        description: "Test reusable-build workflow (Linux)"
+        type: boolean
+        default: true
+      test-pack-macos:
+        description: "Test reusable-pack workflow (macOS dmg)"
+        type: boolean
+        default: true
+      test-pack-windows:
+        description: "Test reusable-pack workflow (Windows portable)"
+        type: boolean
+        default: true
+      quick-mode:
+        description: "Skip compilation, only validate checkout/setup/deps/artifact-name"
+        type: boolean
+        default: true
+
+env:
+  PRODUCT: flameshot
+
+jobs:
+  diag-start:
+    name: Smoke Test Start
+    runs-on: ubuntu-latest
+    steps:
+      - name: "[Diagnostics] Test Configuration"
+        run: |
+          echo "::group::CI Smoke Test Configuration"
+          echo "Test Build (Linux):  ${{ inputs.test-build }}"
+          echo "Test Pack (macOS):   ${{ inputs.test-pack-macos }}"
+          echo "Test Pack (Windows): ${{ inputs.test-pack-windows }}"
+          echo "Quick Mode:          ${{ inputs.quick-mode }}"
+          echo "::endgroup::"
+
+  get-config:
+    name: Load Matrix Config
+    needs: diag-start
+    uses: ./.github/workflows/ci-matrix-config.yml
+
+  diag-config:
+    name: Diagnose Matrix Outputs
+    needs: get-config
+    runs-on: ubuntu-latest
+    steps:
+      - name: "[Diagnostics] Matrix Config Validation"
+        run: |
+          echo "::group::Matrix Configuration Outputs"
+          echo "✓ ci-matrix-config called successfully"
+          echo "✓ Outputs available:"
+          echo "  - matrix-config:       $(echo '${{ needs.get-config.outputs.matrix-config }}' | wc -c) bytes"
+          echo "  - build-matrix:        $(echo '${{ needs.get-config.outputs.build-matrix }}' | wc -c) bytes"
+          echo "  - linux-pack-matrix:   $(echo '${{ needs.get-config.outputs.linux-pack-matrix }}' | wc -c) bytes"
+          echo "  - macos-pack-matrix:   $(echo '${{ needs.get-config.outputs.macos-pack-matrix }}' | wc -c) bytes"
+          echo "  - windows-pack-matrix: $(echo '${{ needs.get-config.outputs.windows-pack-matrix }}' | wc -c) bytes"
+          echo "::endgroup::"
+
+      - name: "[Diagnostics] Build Matrix Contents"
+        run: |
+          echo "::group::Build Matrix"
+          BUILD_MATRIX='${{ needs.get-config.outputs.build-matrix }}'
+          echo "$BUILD_MATRIX" | python3 -m json.tool 2>/dev/null || echo "$BUILD_MATRIX"
+          echo "::endgroup::"
+
+      - name: "[Diagnostics] macOS Pack Matrix Contents"
+        run: |
+          echo "::group::macOS Pack Matrix"
+          MACOS_MATRIX='${{ needs.get-config.outputs.macos-pack-matrix }}'
+          echo "$MACOS_MATRIX" | python3 -m json.tool 2>/dev/null || echo "$MACOS_MATRIX"
+          echo "::endgroup::"
+
+      - name: "[Diagnostics] Windows Pack Matrix Contents"
+        run: |
+          echo "::group::Windows Pack Matrix"
+          WIN_MATRIX='${{ needs.get-config.outputs.windows-pack-matrix }}'
+          echo "$WIN_MATRIX" | python3 -m json.tool 2>/dev/null || echo "$WIN_MATRIX"
+          echo "::endgroup::"
+
+  test-build-linux:
+    name: Test Build - Linux
+    needs: get-config
+    if: inputs.test-build
+    uses: ./.github/workflows/reusable-build.yml
+    with:
+      platform: linux
+      runs-on: ubuntu-24.04
+      arch: amd64
+      build-type: RelWithDebInfo
+      qt-version: system
+      install-qt: true
+      system-deps: "cmake extra-cmake-modules build-essential libgl-dev appstream hicolor-icon-theme openssl ca-certificates"
+      cmake-generator: ""
+      cmake-arch: ""
+      cmake-options: "{}"
+      run-tests: false
+      upload-artifact: false
+      vcpkg-version: ""
+      vcpkg-packages: ""
+      vcpkg-triplet: "x64-windows"
+      quick-mode: ${{ inputs.quick-mode }}
+
+  test-pack-macos:
+    name: Test Pack - macOS
+    needs: get-config
+    if: inputs.test-pack-macos
+    uses: ./.github/workflows/reusable-pack.yml
+    with:
+      platform: macos
+      runs-on: macos-15
+      arch: arm64
+      package-type: dmg
+      build-type: Release
+      qt-version: "6"
+      install-qt: true
+      cmake-generator: "Ninja"
+      cmake-arch: ""
+      cmake-options: '{"USE_MONOCHROME_ICON": "True"}'
+      build-target: "create_dmg"
+      cpack-generator: ""
+      source-file-pattern: "Flameshot-*.dmg"
+      dest-file-pattern: "Flameshot-{version}.dmg"
+      artifact-name: "flameshot-{ver_info}-smoke-test-macos-{arch}-{pkg_type}"
+      vcpkg-version: ""
+      vcpkg-packages: ""
+      vcpkg-triplet: "x64-windows"
+      extra-cmake-env: "{}"
+      quick-mode: ${{ inputs.quick-mode }}
+
+  test-pack-windows:
+    name: Test Pack - Windows
+    needs: get-config
+    if: inputs.test-pack-windows
+    uses: ./.github/workflows/reusable-pack.yml
+    with:
+      platform: windows
+      runs-on: windows-2022
+      arch: x64
+      package-type: portable
+      build-type: Release
+      qt-version: "6.9.3"
+      qt-arch: "win64_msvc2022_64"
+      qt-modules: "qtimageformats"
+      install-qt: true
+      cmake-generator: "Visual Studio 17 2022"
+      cmake-arch: "x64"
+      cmake-options: '{"CMAKE_BUILD_TYPE": "Release", "ENABLE_OPENSSL": "ON", "USE_PORTABLE_CONFIG": "ON"}'
+      build-target: ""
+      cpack-generator: "ZIP"
+      source-file-pattern: "flameshot-*win64.zip"
+      dest-file-pattern: "flameshot-{version}-{pak_arch}.zip"
+      artifact-name: "flameshot-{ver_info}-smoke-test-win-{arch}-{pkg_type}"
+      vcpkg-version: "d5ec528843d29e3a52d745a64b469f810b2cedbf"
+      vcpkg-packages: "openssl-windows"
+      vcpkg-triplet: "x64-windows"
+      extra-cmake-env: "{}"
+      quick-mode: ${{ inputs.quick-mode }}
+
+  diag-outputs:
+    name: Validate Workflow Outputs
+    needs: [test-build-linux, test-pack-macos, test-pack-windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: "[Diagnostics] Reusable Workflow Outputs"
+        run: |
+          echo "::group::Reusable Build Outputs (Linux)"
+          echo "version:  ${{ needs.test-build-linux.outputs.version }}"
+          echo "ver-info: ${{ needs.test-build-linux.outputs.ver-info }}"
+          echo "git-hash: ${{ needs.test-build-linux.outputs.git-hash }}"
+          echo "build-dir: ${{ needs.test-build-linux.outputs.build-dir }}"
+          if [ -z "${{ needs.test-build-linux.outputs.version }}" ]; then
+            echo "⚠️  version output is empty - outputs chain may be broken"
+          else
+            echo "✓ version output populated"
+          fi
+          echo "::endgroup::"
+
+          echo "::group::Reusable Pack Outputs (macOS)"
+          echo "version:  ${{ needs.test-pack-macos.outputs.version }}"
+          echo "ver-info: ${{ needs.test-pack-macos.outputs.ver-info }}"
+          echo "git-hash: ${{ needs.test-pack-macos.outputs.git-hash }}"
+          if [ -z "${{ needs.test-pack-macos.outputs.version }}" ]; then
+            echo "⚠️  version output is empty - outputs chain may be broken"
+          else
+            echo "✓ version output populated"
+          fi
+          echo "::endgroup::"
+
+          echo "::group::Reusable Pack Outputs (Windows)"
+          echo "version:  ${{ needs.test-pack-windows.outputs.version }}"
+          echo "ver-info: ${{ needs.test-pack-windows.outputs.ver-info }}"
+          echo "git-hash: ${{ needs.test-pack-windows.outputs.git-hash }}"
+          if [ -z "${{ needs.test-pack-windows.outputs.version }}" ]; then
+            echo "⚠️  version output is empty - outputs chain may be broken"
+          else
+            echo "✓ version output populated"
+          fi
+          echo "::endgroup::"
+
+  diag-summary:
+    name: Smoke Test Summary
+    needs: [diag-config, test-build-linux, test-pack-macos, test-pack-windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: "[Summary] Test Results"
+        run: |
+          echo "::group::CI Smoke Test Results"
+          echo "========================================"
+          echo "CI Smoke Test Complete"
+          echo "========================================"
+          echo ""
+          echo "Call Chain Validations:"
+          echo "  - ci-matrix-config:   called (outputs consumed)"
+          echo "  - Linux build:        ${{ needs.test-build-linux.result }}"
+          echo "  - macOS pack:         ${{ needs.test-pack-macos.result }}"
+          echo "  - Windows pack:       ${{ needs.test-pack-windows.result }}"
+          echo ""
+          echo "Quick Mode: ${{ inputs.quick-mode }}"
+          echo "========================================"
+
+          PASSED=0
+          TOTAL=0
+
+          if [ "${{ inputs.test-build }}" = "true" ]; then
+            TOTAL=$((TOTAL+1))
+            [ "${{ needs.test-build-linux.result }}" = "success" ] && PASSED=$((PASSED+1))
+          fi
+          if [ "${{ inputs.test-pack-macos }}" = "true" ]; then
+            TOTAL=$((TOTAL+1))
+            [ "${{ needs.test-pack-macos.result }}" = "success" ] && PASSED=$((PASSED+1))
+          fi
+          if [ "${{ inputs.test-pack-windows }}" = "true" ]; then
+            TOTAL=$((TOTAL+1))
+            [ "${{ needs.test-pack-windows.result }}" = "success" ] && PASSED=$((PASSED+1))
+          fi
+
+          echo "$PASSED/$TOTAL chains passed"
+          echo "::endgroup::"
+
+      - name: "[Summary] Failure Analysis"
+        if: ${{ needs.test-build-linux.result == 'failure' || needs.test-pack-macos.result == 'failure' || needs.test-pack-windows.result == 'failure' }}
+        run: |
+          echo "::group::Failure Analysis"
+          echo "========================================"
+          echo "FAILURES DETECTED"
+          echo "========================================"
+          echo ""
+
+          if [ "${{ needs.test-build-linux.result }}" = "failure" ] && [ "${{ inputs.test-build }}" = "true" ]; then
+            echo "❌ Linux build failed - check reusable-build logs:"
+            echo "   - [Stage: Checkout]     - Source code checkout"
+            echo "   - [Stage: Setup]        - Version extraction"
+            echo "   - [Stage: Dependencies] - apt install"
+            echo "   - [Stage: CMake]        - CMake configuration"
+            echo "   - [Stage: Compilation]  - Code compilation"
+            echo ""
+          fi
+
+          if [ "${{ needs.test-pack-macos.result }}" = "failure" ] && [ "${{ inputs.test-pack-macos }}" = "true" ]; then
+            echo "❌ macOS pack failed - check reusable-pack logs:"
+            echo "   - [Stage: Checkout]     - Source code checkout"
+            echo "   - [Stage: Setup]        - Version extraction"
+            echo "   - [Stage: Dependencies] - brew install"
+            echo "   - [Stage: CMake]        - CMake configuration"
+            echo "   - [Stage: Compilation]  - Code compilation"
+            echo "   - [Stage: Packaging]    - DMG creation"
+            echo ""
+          fi
+
+          if [ "${{ needs.test-pack-windows.result }}" = "failure" ] && [ "${{ inputs.test-pack-windows }}" = "true" ]; then
+            echo "❌ Windows pack failed - check reusable-pack logs:"
+            echo "   - [Stage: Checkout]     - Source code checkout"
+            echo "   - [Stage: Setup]        - Version extraction"
+            echo "   - [Stage: Dependencies] - Qt install / vcpkg"
+            echo "   - [Stage: CMake]        - CMake configuration"
+            echo "   - [Stage: Compilation]  - Code compilation"
+            echo "   - [Stage: Packaging]    - CPack (WIX/ZIP)"
+            echo ""
+          fi
+
+          echo "========================================"
+          echo "Stage failure categories:"
+          echo "  checkout     - Source code checkout"
+          echo "  setup        - Environment setup / version"
+          echo "  dependencies - Dependency installation"
+          echo "  cmake        - CMake configuration"
+          echo "  compilation  - Code compilation"
+          echo "  packaging    - Package creation"
+          echo "  testing      - Test execution"
+          echo "  checksum     - Checksum generation"
+          echo "  upload       - Artifact upload"
+          echo "========================================"
+          echo "::endgroup::"

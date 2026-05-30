@@ -1,0 +1,68 @@
+name: Upload Artifact
+description: "Unified artifact upload with checksum generation"
+
+inputs:
+  name:
+    description: "Artifact name"
+    required: true
+  path:
+    description: "File or directory path to upload"
+    required: true
+  generate-checksum:
+    description: "Whether to generate SHA256 checksum"
+    required: false
+    default: "true"
+  checksum-algorithm:
+    description: "Checksum algorithm (sha256, md5)"
+    required: false
+    default: "sha256"
+  overwrite:
+    description: "Overwrite existing artifact with same name"
+    required: false
+    default: "true"
+  retention-days:
+    description: "Retention days for artifact"
+    required: false
+    default: "30"
+  if-no-files-found:
+    description: "Action when no files found (error, warn, ignore)"
+    required: false
+    default: "error"
+
+outputs:
+  artifact-id:
+    description: "Uploaded artifact ID"
+    value: ${{ steps.upload.outputs.artifact-id }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: "[Upload] Generate checksum"
+      if: inputs.generate-checksum == 'true'
+      shell: bash
+      run: |
+        set -e
+
+        ALG="${{ inputs.checksum-algorithm }}"
+        TARGET="${{ inputs.path }}"
+
+        if [ ! -e "$TARGET" ]; then
+          echo "Error: Target not found: $TARGET"
+          exit 1
+        fi
+
+        if [ -d "$TARGET" ]; then
+          find "$TARGET" -type f -exec $ALG'sum' {} \; | tee "${TARGET}.${ALG}sum"
+        else
+          $ALG'sum' "$TARGET" | tee "${TARGET}.${ALG}sum"
+        fi
+
+    - name: "[Upload] Artifact"
+      id: upload
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        overwrite: ${{ inputs.overwrite }}
+        retention-days: ${{ inputs.retention-days }}
