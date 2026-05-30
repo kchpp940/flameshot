@@ -3,30 +3,19 @@
 
 #include "pathinfo.h"
 
-#include <QApplication>
-#include <QDir>
-#include <QFileInfo>
+#include "resourcelocator.h"
 
 const QString PathInfo::whiteIconPath()
 {
-    return QStringLiteral(":/img/material/white/");
+    return ResourceLocator::whiteIconDir();
 }
 
 const QString PathInfo::blackIconPath()
 {
-    return QStringLiteral(":/img/material/black/");
+    return ResourceLocator::blackIconDir();
 }
 
 QStringList PathInfo::translationsPaths()
 {
-    QString binaryPath =
-      QFileInfo(qApp->applicationDirPath()).absoluteFilePath();
-    QString trPath = QDir::toNativeSeparators(binaryPath + "/translations");
-#if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
-    return QStringList()
-           << QStringLiteral(APP_PREFIX) + "/share/flameshot/translations"
-           << trPath << QStringLiteral("/usr/share/flameshot/translations")
-           << QStringLiteral("/usr/local/share/flameshot/translations");
-#endif
-    return QStringList() << trPath;
+    return ResourceLocator::translationsPaths();
 }

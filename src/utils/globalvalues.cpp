@@ -3,11 +3,10 @@
 
 #include "globalvalues.h"
 
+#include "resourcelocator.h"
+
 #include <QApplication>
 #include <QFontMetrics>
-#if defined(Q_OS_MACOS)
-#include <QOperatingSystemVersion>
-#endif
 
 int GlobalValues::buttonBaseSize()
 {
@@ -22,36 +21,15 @@ QString GlobalValues::versionInfo()
 
 QString GlobalValues::iconPath()
 {
-#if USE_MONOCHROME_ICON
-    return QString(":img/app/flameshot.monochrome.svg");
-#else
-    return { ":img/app/flameshot.svg" };
-#endif
+    return ResourceLocator::appIconSvg();
 }
 
 QString GlobalValues::iconPathPNG()
 {
-#if USE_MONOCHROME_ICON
-    return QString(":img/app/flameshot.monochrome.png");
-#else
-    return { ":img/app/flameshot.png" };
-#endif
+    return ResourceLocator::appIconPng();
 }
 
 QString GlobalValues::trayIconPath()
 {
-#if USE_MONOCHROME_ICON
-#if defined(Q_OS_MACOS)
-    auto currentMacOsVersion = QOperatingSystemVersion::current();
-    if (currentMacOsVersion >= QOperatingSystemVersion::MacOSBigSur) {
-        return { ":img/app/flameshot.mask.png" };
-    } else {
-        return { ":img/app/flameshot.monochrome.png" };
-    }
-#else
-    return { ":img/app/flameshot.monochrome.png" };
-#endif
-#else
-    return { ":img/app/flameshot.png" };
-#endif
+    return ResourceLocator::trayIconPath();
 }

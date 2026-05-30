@@ -47,6 +47,7 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 #include "core/qguiappcurrentscreen.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/resourcelocator.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
 #include "widgets/capture/capturewidget.h"
@@ -86,6 +87,16 @@ Flameshot::Flameshot()
 #endif
 {
     QString StyleSheet = CaptureButton::globalStyleSheet();
+
+    QString externalQss = ResourceLocator::styleSheetPath();
+    if (!externalQss.isEmpty()) {
+        QFile qssFile(externalQss);
+        if (qssFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            StyleSheet += QStringLiteral("\n") + QString::fromUtf8(qssFile.readAll());
+            qssFile.close();
+        }
+    }
+
     qApp->setStyleSheet(StyleSheet);
 
 #if defined(Q_OS_MACOS)

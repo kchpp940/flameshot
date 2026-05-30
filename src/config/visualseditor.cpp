@@ -7,6 +7,7 @@
 #include "config/extendedslider.h"
 #include "config/uicoloreditor.h"
 #include "utils/confighandler.h"
+#include "utils/resourcelocator.h"
 
 #include <QDirIterator>
 #include <QHBoxLayout>
@@ -103,7 +104,7 @@ void VisualsEditor::initTranslations()
 
     QStringList translations;
     QString tmpFilename;
-    for (const QString& path : PathInfo::translationsPaths()) {
+    for (const QString& path : ResourceLocator::translationsPaths()) {
         QDirIterator it(path,
                         QStringList() << QStringLiteral("*.qm"),
                         QDir::NoDotAndDotDot | QDir::Files);

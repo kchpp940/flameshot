@@ -5,7 +5,7 @@
 
 #include "tools/capturecontext.h"
 #include "utils/colorutils.h"
-#include "utils/pathinfo.h"
+#include "utils/resourcelocator.h"
 
 #include <QIcon>
 #include <QPainter>
@@ -170,8 +170,9 @@ protected:
 
     QString iconPath(const QColor& c) const
     {
-        return ColorUtils::colorIsDark(c) ? PathInfo::whiteIconPath()
-                                          : PathInfo::blackIconPath();
+        return ColorUtils::colorIsDark(c)
+                 ? ResourceLocator::whiteIconDir()
+                 : ResourceLocator::blackIconDir();
     }
 
     void drawObjectSelectionRect(QPainter& painter, QRect rect)

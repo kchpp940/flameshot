@@ -4,7 +4,7 @@
 #include "textconfig.h"
 #include "utils/colorutils.h"
 #include "utils/confighandler.h"
-#include "utils/pathinfo.h"
+#include "utils/resourcelocator.h"
 
 #include <QComboBox>
 #include <QFontDatabase>
@@ -32,8 +32,8 @@ TextConfig::TextConfig(QWidget* parent)
     setFontFamily(ConfigHandler().fontFamily());
 
     QString iconPrefix = ColorUtils::colorIsDark(palette().windowText().color())
-                           ? PathInfo::blackIconPath()
-                           : PathInfo::whiteIconPath();
+                           ? ResourceLocator::blackIconDir()
+                           : ResourceLocator::whiteIconDir();
 
     m_strikeOutButton = new QPushButton(
       QIcon(iconPrefix + "format_strikethrough.svg"), QLatin1String(""));
