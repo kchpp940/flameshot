@@ -17,6 +17,7 @@
 #include "core/flameshotdaemon.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 #include "utils/filenamehandler.h"
 #include "utils/pathinfo.h"
 #include "utils/valuehandler.h"
@@ -231,6 +232,12 @@ int main(int argc, char* argv[])
 
         configureApp(true, translator, qtTranslator);
         auto c = Flameshot::instance();
+
+        FeatureRegistry::instance()->refreshRuntimeDetection();
+        AbstractLogger::info(AbstractLogger::Stderr | AbstractLogger::LogFile)
+          << QStringLiteral("Flameshot feature status:\n%1")
+               .arg(FeatureRegistry::instance()->featureReport());
+
         FlameshotDaemon::start();
 
 #if defined(USE_KDSINGLEAPPLICATION) &&                                        \
@@ -246,11 +253,13 @@ int main(int argc, char* argv[])
 
 #if !(defined(Q_OS_MACOS) || defined(Q_OS_WIN))
         new FlameshotDBusAdapter(c);
-        QDBusConnection dbus = QDBusConnection::sessionBus();
-        if (!dbus.isConnected()) {
+        if (!FeatureRegistry::instance()->isAvailable(
+              FeatureRegistry::DBus)) {
             AbstractLogger::error()
-              << QObject::tr("Unable to connect via DBus");
+              << FeatureRegistry::instance()->statusMessage(
+                   FeatureRegistry::DBus);
         }
+        QDBusConnection dbus = QDBusConnection::sessionBus();
         dbus.registerObject(QStringLiteral("/"), c);
         dbus.registerService(QStringLiteral("org.flameshot.Flameshot"));
 #endif
@@ -322,6 +331,9 @@ int main(int argc, char* argv[])
       QStringLiteral("bool"));
     CommandOption checkOption(
       "check", QObject::tr("Check the configuration for errors"));
+    CommandOption featuresOption(
+      "features",
+      QObject::tr("Show the feature availability status report"));
     CommandOption showHelpOption(
       { "s", "showhelp" },
       QObject::tr("Show the help message in the capture mode"),
@@ -448,7 +460,8 @@ int main(int argc, char* argv[])
                         showHelpOption,
                         mainColorOption,
                         contrastColorOption,
-                        checkOption },
+                        checkOption,
+                        featuresOption },
                       configArgument);
     // Parse
     if (!parser.parse(qApp->arguments())) {
@@ -622,11 +635,36 @@ int main(int argc, char* argv[])
         bool mainColor = parser.isSet(mainColorOption);
         bool contrastColor = parser.isSet(contrastColorOption);
         bool check = parser.isSet(checkOption);
+        bool features = parser.isSet(featuresOption);
         bool someFlagSet = (autostart || notification || filename || tray ||
-                            mainColor || contrastColor || check);
+                            mainColor || contrastColor || check || features);
+        if (features) {
+            reinitializeAsQApplication(argc, argv, translator, qtTranslator);
+            FeatureRegistry::instance()->refreshRuntimeDetection();
+            QTextStream out(stdout);
+            out << FeatureRegistry::instance()->featureReport();
+            goto finish;
+        }
         if (check) {
             AbstractLogger err = AbstractLogger::error(AbstractLogger::Stderr);
             bool ok = ConfigHandler().checkForErrors(&err);
+
+            reinitializeAsQApplication(argc, argv, translator, qtTranslator);
+            FeatureRegistry::instance()->refreshRuntimeDetection();
+            auto* reg = FeatureRegistry::instance();
+            bool hasFeatureIssues = false;
+            for (int i = 0; i < FeatureRegistry::FeatureCount; ++i) {
+                auto f = static_cast<FeatureRegistry::Feature>(i);
+                if (reg->status(f) == FeatureRegistry::Disabled) {
+                    hasFeatureIssues = true;
+                    err << QStringLiteral("%1: %2\n")
+                             .arg(reg->name(f), reg->statusMessage(f));
+                }
+            }
+            if (hasFeatureIssues) {
+                ok = false;
+            }
+
             if (ok) {
                 AbstractLogger::info()
                   << QStringLiteral("No errors detected.\n");

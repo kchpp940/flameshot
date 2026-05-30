@@ -3,6 +3,7 @@
 
 #include "imguruploader.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 #include "utils/filenamehandler.h"
 #include "utils/history.h"
 #include "widgets/loadspinner.h"
@@ -27,6 +28,7 @@ ImgurUploader::ImgurUploader(const QPixmap& capture, QWidget* parent)
             &QNetworkAccessManager::finished,
             this,
             &ImgurUploader::handleReply);
+    FeatureRegistry::instance()->clearStatus(FeatureRegistry::ImgurUpload);
 }
 
 void ImgurUploader::handleReply(QNetworkReply* reply)
@@ -40,6 +42,13 @@ void ImgurUploader::handleReply(QNetworkReply* reply)
         setImageURL(data[QStringLiteral("link")].toString());
 
         auto deleteToken = data[QStringLiteral("deletehash")].toString();
+        if (deleteToken.isEmpty()) {
+            FeatureRegistry::instance()->setStatus(
+              FeatureRegistry::ImgurUpload,
+              FeatureRegistry::Disabled,
+              tr("Imgur API response missing deletehash; "
+                 "image deletion will not be available"));
+        }
 
         // save history
         m_currentImageName = imageURL().toString();
@@ -55,6 +64,7 @@ void ImgurUploader::handleReply(QNetworkReply* reply)
         history.save(pixmap(), m_currentImageName);
 
         emit uploadOk(imageURL());
+        FeatureRegistry::instance()->clearStatus(FeatureRegistry::ImgurUpload);
     } else {
         QString status;
         if (json.contains(QStringLiteral("errors")) &&
@@ -69,6 +79,14 @@ void ImgurUploader::handleReply(QNetworkReply* reply)
             }
         }
 
+        QString errorMsg = reply->errorString();
+        if (!status.isEmpty()) {
+            errorMsg += QStringLiteral(" (%1)").arg(status);
+        }
+        FeatureRegistry::instance()->setStatus(
+          FeatureRegistry::ImgurUpload,
+          FeatureRegistry::Disabled,
+          tr("Imgur upload failed: %1").arg(errorMsg));
         setInfoLabelText(reply->errorString() + "\n" + status);
     }
     new QShortcut(Qt::Key_Escape, this, SLOT(close()));
@@ -102,10 +120,27 @@ void ImgurUploader::deleteImage(const QString& fileName,
                                 const QString& deleteToken)
 {
     Q_UNUSED(fileName)
+    if (deleteToken.isEmpty()) {
+        FeatureRegistry::instance()->setStatus(
+          FeatureRegistry::ImgurUpload,
+          FeatureRegistry::Disabled,
+          tr("Cannot delete: missing delete token for this upload"));
+        notification()->showMessage(
+          tr("Cannot delete: missing delete token."));
+        emit deleteOk();
+        return;
+    }
+
     bool successful = QDesktopServices::openUrl(
       QUrl(QStringLiteral("https://imgur.com/delete/%1").arg(deleteToken)));
     if (!successful) {
+        FeatureRegistry::instance()->setStatus(
+          FeatureRegistry::ImgurUpload,
+          FeatureRegistry::Disabled,
+          tr("Unable to open Imgur delete URL"));
         notification()->showMessage(tr("Unable to open the URL."));
+    } else {
+        FeatureRegistry::instance()->clearStatus(FeatureRegistry::ImgurUpload);
     }
 
     emit deleteOk();

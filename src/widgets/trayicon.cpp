@@ -3,7 +3,9 @@
 #include "core/flameshot.h"
 #include "core/flameshotdaemon.h"
 #include "core/qguiappcurrentscreen.h"
+#include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 #include "utils/globalvalues.h"
 
 #include <QApplication>
@@ -22,6 +24,19 @@ TrayIcon::TrayIcon(QObject* parent)
   : QSystemTrayIcon(parent)
   , m_screenMenu(nullptr)
 {
+    auto* reg = FeatureRegistry::instance();
+    if (!QSystemTrayIcon::isSystemTrayAvailable()) {
+        QString msg = tr("System tray is not available on this desktop");
+        reg->setStatus(FeatureRegistry::SystemTray,
+                       FeatureRegistry::Disabled,
+                       msg);
+        AbstractLogger::warning(AbstractLogger::Stderr |
+                                AbstractLogger::LogFile)
+          << msg;
+    } else {
+        reg->clearStatus(FeatureRegistry::SystemTray);
+    }
+
     initMenu();
     initScreenMenu();
 
@@ -176,14 +191,17 @@ void TrayIcon::initMenu()
     QAction* quitAction = new QAction(tr("&Quit"), this);
     connect(quitAction, &QAction::triggered, qApp, &QCoreApplication::quit);
 
+    auto* reg = FeatureRegistry::instance();
+    QAction* recentAction = nullptr;
+    if (reg->isAvailable(FeatureRegistry::ImgurUpload)) {
 #ifdef ENABLE_IMGUR
-    // recent screenshots
-    QAction* recentAction = new QAction(tr("&Latest Uploads"), this);
-    connect(recentAction,
-            &QAction::triggered,
-            Flameshot::instance(),
-            &Flameshot::history);
+        recentAction = new QAction(tr("&Latest Uploads"), this);
+        connect(recentAction,
+                &QAction::triggered,
+                Flameshot::instance(),
+                &Flameshot::history);
 #endif
+    }
     auto* openSavePathAction = new QAction(tr("&Open Save Path"), this);
     connect(openSavePathAction,
             &QAction::triggered,
@@ -193,16 +211,18 @@ void TrayIcon::initMenu()
     m_menu->addAction(m_captureAction);
     m_menu->addAction(m_launcherAction);
     m_menu->addSeparator();
-#ifdef ENABLE_IMGUR
-    m_menu->addAction(recentAction);
-#endif
+    if (recentAction) {
+        m_menu->addAction(recentAction);
+    }
     m_menu->addAction(openSavePathAction);
     m_menu->addSeparator();
     m_menu->addAction(configAction);
     m_menu->addSeparator();
+    if (reg->isAvailable(FeatureRegistry::UpdateChecker)) {
 #if !defined(DISABLE_UPDATE_CHECKER)
-    m_menu->addAction(m_appUpdates);
+        m_menu->addAction(m_appUpdates);
 #endif
+    }
     m_menu->addAction(m_infoAction);
     m_menu->addSeparator();
     m_menu->addAction(quitAction);

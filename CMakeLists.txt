@@ -205,39 +205,3 @@ else()
 endif()
 
 include(CPack)
-
-find_package(Python3 COMPONENTS Interpreter)
-if(Python3_FOUND)
-  add_custom_target(release-check
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/release_check.py all
-            --project-root ${CMAKE_SOURCE_DIR}
-            --build-dir ${CMAKE_BINARY_DIR}
-    COMMENT "Running all release checks..."
-    VERBATIM
-  )
-
-  add_custom_target(release-source-check
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/release_check.py source-check
-            --project-root ${CMAKE_SOURCE_DIR}
-    COMMENT "Running source release check..."
-    VERBATIM
-  )
-
-  add_custom_target(release-translation-check
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/release_check.py translation-check
-            --project-root ${CMAKE_SOURCE_DIR}
-            --build-dir ${CMAKE_BINARY_DIR}
-    COMMENT "Running translation release check..."
-    VERBATIM
-  )
-
-  add_custom_target(release-platform-check
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/release_check.py platform-version-check
-            --project-root ${CMAKE_SOURCE_DIR}
-            --build-dir ${CMAKE_BINARY_DIR}
-    COMMENT "Running platform version release check..."
-    VERBATIM
-  )
-else()
-  message(WARNING "Python3 not found - release-check targets will not be available")
-endif()

@@ -3,6 +3,7 @@
 #include "core/qguiappcurrentscreen.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 #include "utils/monitorpreview.h"
 #include "utils/systemnotification.h"
 
@@ -53,13 +54,37 @@ void ScreenGrabber::freeDesktopPortal(bool& ok, QPixmap& res)
 {
 
 #if !(defined(Q_OS_MACOS) || defined(Q_OS_WIN))
+    auto* reg = FeatureRegistry::instance();
+
+    if (!reg->isAvailable(FeatureRegistry::DBus)) {
+        ok = false;
+        AbstractLogger::error()
+          << reg->statusMessage(FeatureRegistry::DBus);
+        return;
+    }
+
     auto* connectionInterface = QDBusConnection::sessionBus().interface();
     auto service = QStringLiteral("org.freedesktop.portal.Desktop");
 
     if (!connectionInterface->isServiceRegistered(service)) {
         ok = false;
-        AbstractLogger::error() << tr(
-          "Could not locate the `org.freedesktop.portal.Desktop` service");
+        QString msg;
+        if (reg->isAvailable(FeatureRegistry::PlatformWayland)) {
+            msg = tr("Could not locate the "
+                     "`org.freedesktop.portal.Desktop` service. "
+                     "Wayland requires xdg-desktop-portal for "
+                     "screen capture.");
+        } else {
+            msg = tr("Could not locate the "
+                     "`org.freedesktop.portal.Desktop` service. "
+                     "Install xdg-desktop-portal for your desktop "
+                     "or enable the legacy X11 screenshot method in "
+                     "the configuration.");
+        }
+        reg->setStatus(FeatureRegistry::DBus,
+                       FeatureRegistry::Disabled,
+                       msg);
+        AbstractLogger::error() << msg;
         return;
     }
 
@@ -84,7 +109,7 @@ void ScreenGrabber::freeDesktopPortal(bool& ok, QPixmap& res)
 
     QEventLoop loop;
 
-    const auto onPortalResponse = [&res, &loop, this](uint status,
+    const auto onPortalResponse = [&res, &loop, this, reg](uint status,
                                                       const QVariantMap& map) {
         if (status == 0) {
             // Parse this as URI to handle unicode properly
@@ -93,6 +118,22 @@ void ScreenGrabber::freeDesktopPortal(bool& ok, QPixmap& res)
             res = QPixmap(uriString);
             QFile imgFile(uriString);
             imgFile.remove();
+            if (res.isNull()) {
+                QString msg = tr("Screenshot portal returned empty image");
+                reg->setStatus(FeatureRegistry::DBus,
+                               FeatureRegistry::Disabled,
+                               msg);
+                AbstractLogger::error() << msg;
+            } else {
+                reg->clearStatus(FeatureRegistry::DBus);
+            }
+        } else {
+            QString msg = tr("Screenshot portal request rejected "
+                             "(status code: %1)").arg(status);
+            reg->setStatus(FeatureRegistry::DBus,
+                           FeatureRegistry::Disabled,
+                           msg);
+            AbstractLogger::error() << msg;
         }
         loop.quit();
     };
@@ -104,9 +145,12 @@ void ScreenGrabber::freeDesktopPortal(bool& ok, QPixmap& res)
     QTimer timeout;
     timeout.setSingleShot(true);
     timeout.setInterval(30000); // 30 second timeout
-    QObject::connect(&timeout, &QTimer::timeout, &loop, [&loop, this]() {
-        AbstractLogger::error()
-          << tr("Screenshot portal timed out after 30 seconds");
+    QObject::connect(&timeout, &QTimer::timeout, &loop, [&loop, reg]() {
+        QString msg = tr("Screenshot portal timed out after 30 seconds");
+        reg->setStatus(FeatureRegistry::DBus,
+                       FeatureRegistry::Disabled,
+                       msg);
+        AbstractLogger::error() << msg;
         loop.quit();
     });
     timeout.start();
@@ -173,10 +217,11 @@ QPixmap ScreenGrabber::selectMonitorAndCrop(const QPixmap& fullScreenshot,
 
     // Capture Active Monitor: auto-select monitor under cursor
     if (ConfigHandler().captureActiveMonitor()) {
-        if (m_info.waylandDetected()) {
+        auto* reg = FeatureRegistry::instance();
+        if (reg->isAvailable(FeatureRegistry::PlatformWayland)) {
             AbstractLogger::error()
-              << tr("Capture Active Monitor is not supported on Wayland due to "
-                    "Wayland security model.");
+              << tr("Capture Active Monitor is not supported on Wayland due "
+                    "to the Wayland security model.");
             ok = false;
             return QPixmap();
         }
@@ -245,7 +290,9 @@ QPixmap ScreenGrabber::grabEntireDesktop(bool& ok, int preSelectedMonitor)
     return screenshot;
 
 #elif defined(Q_OS_LINUX)
-    if (!m_info.waylandDetected() && ConfigHandler().useX11LegacyScreenshot()) {
+    auto* reg = FeatureRegistry::instance();
+    if (reg->isAvailable(FeatureRegistry::PlatformX11) &&
+        ConfigHandler().useX11LegacyScreenshot()) {
         qWarning() << "Using deprecated legacy X11 screenshot method. "
                       "Consider installing xdg-desktop-portal for your "
                       "desktop. Future versions of Flameshot may remove the "
@@ -308,7 +355,9 @@ QPixmap ScreenGrabber::grabFullDesktop(bool& ok)
     }
     painter.end();
 #elif defined(Q_OS_LINUX)
-    if (!m_info.waylandDetected() && ConfigHandler().useX11LegacyScreenshot()) {
+    auto* reg = FeatureRegistry::instance();
+    if (reg->isAvailable(FeatureRegistry::PlatformX11) &&
+        ConfigHandler().useX11LegacyScreenshot()) {
         qWarning() << "Using deprecated legacy X11 screenshot method. "
                       "Consider installing xdg-desktop-portal for your "
                       "desktop.";

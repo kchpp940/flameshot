@@ -3,6 +3,7 @@
 
 #include "generalconf.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -82,6 +83,57 @@ GeneralConf::GeneralConf(QWidget* parent)
     // this has to be at the end
     initConfigButtons();
     updateComponents();
+
+    connect(FeatureRegistry::instance(),
+            &FeatureRegistry::featureStatusChanged,
+            this,
+            &GeneralConf::updateFeatureUIFromRegistry);
+}
+
+void GeneralConf::updateFeatureUIFromRegistry()
+{
+    auto* reg = FeatureRegistry::instance();
+    using F = FeatureRegistry::Feature;
+    using S = FeatureRegistry::Status;
+
+    if (m_sysNotifications) {
+        bool available = reg->isAvailable(F::Notifications);
+        m_sysNotifications->setEnabled(available);
+        if (!available) {
+            m_sysNotifications->setToolTip(
+              reg->statusMessage(F::Notifications));
+        }
+    }
+
+    if (m_showTray) {
+        bool available = reg->isAvailable(F::SystemTray);
+        m_showTray->setEnabled(available);
+        if (!available) {
+            m_showTray->setToolTip(reg->statusMessage(F::SystemTray));
+        }
+    }
+
+#if !defined(Q_OS_MACOS)
+    if (m_captureActiveMonitor) {
+        bool available = reg->isAvailable(F::PlatformX11);
+        m_captureActiveMonitor->setEnabled(available);
+        if (!available) {
+            m_captureActiveMonitor->setToolTip(
+              reg->statusMessage(F::PlatformX11));
+        }
+    }
+#endif
+
+#if defined(Q_OS_LINUX)
+    if (m_useX11LegacyScreenshot) {
+        bool available = reg->isAvailable(F::PlatformX11);
+        m_useX11LegacyScreenshot->setEnabled(available);
+        if (!available) {
+            m_useX11LegacyScreenshot->setToolTip(
+              reg->statusMessage(F::PlatformX11));
+        }
+    }
+#endif
 }
 
 void GeneralConf::_updateComponents(bool allowEmptySavePath)
@@ -312,7 +364,14 @@ void GeneralConf::initShowSidePanelButton()
 void GeneralConf::initShowDesktopNotification()
 {
     m_sysNotifications = new QCheckBox(tr("Show desktop notifications"), this);
-    m_sysNotifications->setToolTip(tr("Enable desktop notifications"));
+    auto* reg = FeatureRegistry::instance();
+    if (!reg->isAvailable(FeatureRegistry::Notifications)) {
+        m_sysNotifications->setEnabled(false);
+        m_sysNotifications->setToolTip(reg->statusMessage(
+          FeatureRegistry::Notifications));
+    } else {
+        m_sysNotifications->setToolTip(tr("Enable desktop notifications"));
+    }
     m_scrollAreaLayout->addWidget(m_sysNotifications);
 
     connect(m_sysNotifications,
@@ -336,7 +395,14 @@ void GeneralConf::initShowAbortNotification()
 void GeneralConf::initShowTrayIcon()
 {
     m_showTray = new QCheckBox(tr("Show tray icon"), this);
-    m_showTray->setToolTip(tr("Show icon in the system tray"));
+    auto* reg = FeatureRegistry::instance();
+    if (!reg->isAvailable(FeatureRegistry::SystemTray)) {
+        m_showTray->setEnabled(false);
+        m_showTray->setToolTip(reg->statusMessage(
+          FeatureRegistry::SystemTray));
+    } else {
+        m_showTray->setToolTip(tr("Show icon in the system tray"));
+    }
     m_scrollAreaLayout->addWidget(m_showTray);
 
     connect(m_showTray, &QCheckBox::clicked, this, [](bool checked) {
@@ -929,6 +995,14 @@ void GeneralConf::initCaptureActiveMonitor()
       tr("Automatically capture the monitor where the cursor is located "
          "instead of showing the monitor selection dialog. "
          "This feature is not supported on Wayland."));
+
+    auto* reg = FeatureRegistry::instance();
+    if (reg->isAvailable(FeatureRegistry::PlatformWayland)) {
+        m_captureActiveMonitor->setEnabled(false);
+        m_captureActiveMonitor->setToolTip(
+          tr("Not supported on Wayland due to the Wayland security model"));
+    }
+
     m_scrollAreaLayout->addWidget(m_captureActiveMonitor);
 
     connect(m_captureActiveMonitor,
@@ -976,6 +1050,14 @@ void GeneralConf::initUseX11LegacyScreenshot()
          "capture. Enable this if your window manager lacks "
          "xdg-desktop-portal (e.g. xmonad, i3). "
          "Only effective on X11; ignored on Wayland."));
+
+    auto* reg = FeatureRegistry::instance();
+    if (!reg->isAvailable(FeatureRegistry::PlatformX11)) {
+        m_useX11LegacyScreenshot->setEnabled(false);
+        m_useX11LegacyScreenshot->setToolTip(
+          reg->statusMessage(FeatureRegistry::PlatformX11));
+    }
+
     m_scrollAreaLayout->addWidget(m_useX11LegacyScreenshot);
 
     connect(m_useX11LegacyScreenshot,

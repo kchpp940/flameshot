@@ -2,6 +2,7 @@
 target_sources(
   flameshot
   PRIVATE abstractlogger.h
+          featureregistry.h
           filenamehandler.h
           screengrabber.h
           systemnotification.h
@@ -12,6 +13,7 @@ target_sources(
 target_sources(
   flameshot
   PRIVATE abstractlogger.cpp
+          featureregistry.cpp
           filenamehandler.cpp
           screengrabber.cpp
           monitorpreview.cpp

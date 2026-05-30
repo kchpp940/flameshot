@@ -6,6 +6,7 @@
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
 #include "utils/desktopinfo.h"
+#include "utils/featureregistry.h"
 #include "utils/filenamehandler.h"
 #include "utils/globalvalues.h"
 
@@ -183,7 +184,8 @@ void saveToClipboard(const QPixmap& capture)
         saveToClipboardMime(capture, "jpeg");
     } else {
 #if defined(Q_OS_LINUX) || defined(Q_OS_UNIX)
-        if (DesktopInfo().waylandDetected()) {
+        if (FeatureRegistry::instance()->isAvailable(
+              FeatureRegistry::PlatformWayland)) {
             saveToClipboardMime(capture, "png");
         } else {
             QApplication::clipboard()->setPixmap(capture);

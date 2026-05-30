@@ -47,6 +47,7 @@ constexpr const char* visibleInDockProperty = "_visibleInDock";
 #include "core/qguiappcurrentscreen.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
 #include "widgets/capture/capturewidget.h"
@@ -96,20 +97,49 @@ Flameshot::Flameshot()
 #endif
 #if (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
     // Set global shortcuts for MacOS or Windows
-    m_HotkeyScreenshotCapture = new QHotkey(
-      QKeySequence(ConfigHandler().shortcut("TAKE_SCREENSHOT")), true, this);
-    QObject::connect(m_HotkeyScreenshotCapture,
-                     &QHotkey::activated,
-                     qApp,
-                     [this]() { gui(); });
+    auto* reg = FeatureRegistry::instance();
+    if (reg->isAvailable(FeatureRegistry::GlobalShortcuts)) {
+        m_HotkeyScreenshotCapture = new QHotkey(
+          QKeySequence(ConfigHandler().shortcut("TAKE_SCREENSHOT")), true, this);
+        QObject::connect(m_HotkeyScreenshotCapture,
+                         &QHotkey::activated,
+                         qApp,
+                         [this]() { gui(); });
+        if (!m_HotkeyScreenshotCapture->isRegistered()) {
+            reg->setStatus(FeatureRegistry::GlobalShortcuts,
+                           FeatureRegistry::Disabled,
+                           tr("Failed to register Print Screen hotkey "
+                              "(QHotkey::isRegistered() returned false)"));
+            AbstractLogger::warning()
+              << reg->statusMessage(FeatureRegistry::GlobalShortcuts);
+        } else {
+            reg->clearStatus(FeatureRegistry::GlobalShortcuts);
+        }
+    } else {
+        AbstractLogger::warning()
+          << reg->statusMessage(FeatureRegistry::GlobalShortcuts);
+    }
 #endif
 #if (defined(Q_OS_MACOS) && ENABLE_IMGUR)
-    m_HotkeyScreenshotHistory = new QHotkey(
-      QKeySequence(ConfigHandler().shortcut("SCREENSHOT_HISTORY")), true, this);
-    QObject::connect(m_HotkeyScreenshotHistory,
-                     &QHotkey::activated,
-                     qApp,
-                     [this]() { history(); });
+    auto* reg2 = FeatureRegistry::instance();
+    if (reg2->isAvailable(FeatureRegistry::ImgurUpload) &&
+        m_HotkeyScreenshotCapture &&
+        m_HotkeyScreenshotCapture->isRegistered()) {
+        m_HotkeyScreenshotHistory = new QHotkey(
+          QKeySequence(ConfigHandler().shortcut("SCREENSHOT_HISTORY")), true, this);
+        QObject::connect(m_HotkeyScreenshotHistory,
+                         &QHotkey::activated,
+                         qApp,
+                         [this]() { history(); });
+        if (!m_HotkeyScreenshotHistory->isRegistered()) {
+            reg2->setStatus(FeatureRegistry::GlobalShortcuts,
+                           FeatureRegistry::Disabled,
+                           tr("Failed to register Shift+Print Screen hotkey "
+                              "(QHotkey::isRegistered() returned false)"));
+            AbstractLogger::warning()
+              << reg2->statusMessage(FeatureRegistry::GlobalShortcuts);
+        }
+    }
 #endif
 }
 
@@ -299,6 +329,13 @@ void Flameshot::info()
 #ifdef ENABLE_IMGUR
 void Flameshot::history()
 {
+    auto* reg = FeatureRegistry::instance();
+    if (!reg->isAvailable(FeatureRegistry::ImgurUpload)) {
+        AbstractLogger::error()
+          << reg->statusMessage(FeatureRegistry::ImgurUpload);
+        return;
+    }
+
     static UploadHistory* historyWidget = nullptr;
     if (historyWidget == nullptr) {
         historyWidget = new UploadHistory;
@@ -492,28 +529,37 @@ void Flameshot::exportCapture(const QPixmap& capture,
 
 #ifdef ENABLE_IMGUR
     if (tasks & CR::UPLOAD) {
-        if (!ConfigHandler().uploadWithoutConfirmation()) {
-            auto* dialog = new ImgUploadDialog();
-            if (dialog->exec() == QDialog::Rejected) {
+        auto* reg = FeatureRegistry::instance();
+        if (!reg->isAvailable(FeatureRegistry::ImgurUpload)) {
+            AbstractLogger::error()
+              << reg->statusMessage(FeatureRegistry::ImgurUpload);
+        } else {
+            if (!ConfigHandler().uploadWithoutConfirmation()) {
+                auto* dialog = new ImgUploadDialog();
+                if (dialog->exec() == QDialog::Rejected) {
+                    return;
+                }
+            }
+
+            ImgUploaderBase* widget = ImgUploaderManager().uploader(capture);
+            if (!widget) {
                 return;
             }
-        }
-
-        ImgUploaderBase* widget = ImgUploaderManager().uploader(capture);
-        widget->show();
-        widget->activateWindow();
-        // NOTE: lambda can't capture 'this' because it might be destroyed later
-        CR::ExportTask tasks = tasks;
-        QObject::connect(
-          widget, &ImgUploaderBase::uploadOk, [=, this](const QUrl& url) {
-              if (ConfigHandler().copyURLAfterUpload()) {
-                  if (!(tasks & CR::COPY)) {
-                      FlameshotDaemon::copyToClipboard(
-                        url.toString(), tr("URL copied to clipboard."));
+            widget->show();
+            widget->activateWindow();
+            // NOTE: lambda can't capture 'this' because it might be destroyed later
+            CR::ExportTask tasks = tasks;
+            QObject::connect(
+              widget, &ImgUploaderBase::uploadOk, [=, this](const QUrl& url) {
+                  if (ConfigHandler().copyURLAfterUpload()) {
+                      if (!(tasks & CR::COPY)) {
+                          FlameshotDaemon::copyToClipboard(
+                            url.toString(), tr("URL copied to clipboard."));
+                      }
+                      widget->showPostUploadDialog();
                   }
-                  widget->showPostUploadDialog();
-              }
-          });
+              });
+        }
     }
 #endif
 

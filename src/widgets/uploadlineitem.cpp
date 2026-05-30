@@ -2,7 +2,9 @@
 #include "./ui_uploadlineitem.h"
 #include "core/flameshotdaemon.h"
 #include "tools/imgupload/imguploadermanager.h"
+#include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 #include "utils/history.h"
 #include "widgets/notificationwidget.h"
 
@@ -54,8 +56,18 @@ UploadLineItem::UploadLineItem(QWidget* parent,
             return;
         }
 
+        auto* reg = FeatureRegistry::instance();
+        if (!reg->isAvailable(FeatureRegistry::ImgurUpload)) {
+            AbstractLogger::error()
+              << reg->statusMessage(FeatureRegistry::ImgurUpload);
+            return;
+        }
+
         ImgUploaderBase* imgUploaderBase =
           ImgUploaderManager(this).uploader(unpackFileName.type);
+        if (!imgUploaderBase) {
+            return;
+        }
         imgUploaderBase->deleteImage(unpackFileName.file, unpackFileName.token);
 
         removeCacheFile(fullFileName);

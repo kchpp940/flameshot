@@ -6,6 +6,7 @@
 #include "core/qguiappcurrentscreen.h"
 #include "tools/capturetool.h"
 #include "tools/toolfactory.h"
+#include "utils/featureregistry.h"
 #include "utils/globalvalues.h"
 
 #include <QCheckBox>
@@ -225,9 +226,14 @@ void ShortcutsWidget::loadShortcuts()
                                   << "Shift+Print Screen");
 #endif
 #else
-    // TODO - Linux doesn't support global shortcuts for (XServer and Wayland),
-    // possibly it will be solved in the QHotKey library later. So it is
-    // disabled for now.
+    auto* reg = FeatureRegistry::instance();
+    if (!reg->isAvailable(FeatureRegistry::GlobalShortcuts)) {
+        m_shortcuts << (QStringList()
+                        << ""
+                        << QObject::tr("Global shortcuts (system-wide)")
+                        << reg->statusMessage(
+                             FeatureRegistry::GlobalShortcuts));
+    }
 #endif
     m_shortcuts << (QStringList()
                     << "" << QObject::tr("Show color picker") << "Right Click");

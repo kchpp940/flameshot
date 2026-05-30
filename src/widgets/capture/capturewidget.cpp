@@ -16,6 +16,7 @@
 #include "core/qguiappcurrentscreen.h"
 #include "tools/copy/copytool.h"
 #include "utils/abstractlogger.h"
+#include "utils/featureregistry.h"
 #include "utils/screengrabber.h"
 #include "utils/screenshotsaver.h"
 #include "widgets/capture/colorpicker.h"
@@ -175,7 +176,8 @@ CaptureWidget::CaptureWidget(const CaptureRequest& req,
 #else
 // Call cmake with -DFLAMESHOT_DEBUG_CAPTURE=ON to enable easier debugging
 #if !defined(FLAMESHOT_DEBUG_CAPTURE)
-        if (DesktopInfo().waylandDetected()) {
+        if (FeatureRegistry::instance()->isAvailable(
+              FeatureRegistry::PlatformWayland)) {
             setWindowFlags(Qt::BypassWindowManagerHint |
                            Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint |
                            Qt::Tool);
@@ -635,8 +637,9 @@ void CaptureWidget::closeEvent(QCloseEvent* event)
 
     if (m_captureDone && copyRequested) {
         DesktopInfo desktopInfo;
+        auto* reg = FeatureRegistry::instance();
         const bool needGnomeWorkaround =
-          desktopInfo.waylandDetected() &&
+          reg->isAvailable(FeatureRegistry::PlatformWayland) &&
           desktopInfo.windowManager() == DesktopInfo::GNOME;
 
         if (needGnomeWorkaround && !m_clipboardWorkaroundDone) {

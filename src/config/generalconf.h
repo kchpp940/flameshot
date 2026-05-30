@@ -33,6 +33,7 @@ public slots:
     void updateComponents();
 
 private slots:
+    void updateFeatureUIFromRegistry();
     void showHelpChanged(bool checked);
     void saveLastRegion(bool checked);
     void showSidePanelButtonChanged(bool checked);

@@ -3,6 +3,7 @@
 #include "tools/pin/pinwidget.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 #include "utils/globalvalues.h"
 #include "utils/screenshotsaver.h"
 #include "widgets/capture/capturewidget.h"
@@ -370,8 +371,11 @@ void FlameshotDaemon::initTrayIcon()
         enableTrayIcon(true);
     }
 #if defined(Q_OS_WIN)
-    GlobalShortcutFilter* nativeFilter = new GlobalShortcutFilter(this);
-    qApp->installNativeEventFilter(nativeFilter);
+    if (FeatureRegistry::instance()->isAvailable(
+          FeatureRegistry::GlobalShortcuts)) {
+        GlobalShortcutFilter* nativeFilter = new GlobalShortcutFilter(this);
+        qApp->installNativeEventFilter(nativeFilter);
+    }
 #endif
 }
 
@@ -443,7 +447,9 @@ QDBusMessage FlameshotDaemon::createMethodCall(const QString& method)
 void FlameshotDaemon::checkDBusConnection(const QDBusConnection& connection)
 {
     if (!connection.isConnected()) {
-        AbstractLogger::error() << tr("Unable to connect via DBus");
+        AbstractLogger::error()
+          << FeatureRegistry::instance()->statusMessage(
+               FeatureRegistry::DBus);
         qApp->exit(E_DBUSCONN);
     }
 }

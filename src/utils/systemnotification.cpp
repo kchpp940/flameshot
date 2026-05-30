@@ -1,6 +1,7 @@
 #include "systemnotification.h"
 #include "utils/abstractlogger.h"
 #include "utils/confighandler.h"
+#include "utils/featureregistry.h"
 
 #include <QApplication>
 #include <QUrl>
@@ -13,9 +14,6 @@
 #include "core/flameshotdaemon.h"
 #endif
 
-// work-around for snap, which cannot install icons into
-// the system folder, so instead the absolute path to the
-// icon (saved somewhere in /snap/flameshot/...) is passed
 #ifndef FLAMESHOT_ICON
 #define FLAMESHOT_ICON "flameshot"
 #endif
@@ -28,6 +26,18 @@ SystemNotification::SystemNotification(QObject* parent)
     if (!ConfigHandler().showDesktopNotification()) {
         return;
     }
+
+    auto* reg = FeatureRegistry::instance();
+    if (!reg->isAvailable(FeatureRegistry::Notifications)) {
+        reg->setStatus(FeatureRegistry::Notifications,
+                       FeatureRegistry::Disabled,
+                       reg->statusMessage(FeatureRegistry::Notifications));
+        AbstractLogger::warning(AbstractLogger::Stderr |
+                                AbstractLogger::LogFile)
+          << reg->statusMessage(FeatureRegistry::Notifications);
+        return;
+    }
+
     auto bus = QDBusConnection::sessionBus();
     auto* connectionInterface = bus.interface();
 
@@ -37,10 +47,17 @@ SystemNotification::SystemNotification(QObject* parent)
 
     if (connectionInterface->isServiceRegistered(service)) {
         m_interface = new QDBusInterface(service, path, interface, bus, this);
-    } else {
-        AbstractLogger::warning(AbstractLogger::Stderr |
-                                AbstractLogger::LogFile)
-          << tr("No DBus System Notification service found");
+        if (!m_interface->isValid()) {
+            QString msg = tr("D-Bus notification interface is invalid");
+            reg->setStatus(FeatureRegistry::Notifications,
+                           FeatureRegistry::Disabled,
+                           msg);
+            AbstractLogger::warning() << msg;
+            delete m_interface;
+            m_interface = nullptr;
+        } else {
+            reg->clearStatus(FeatureRegistry::Notifications);
+        }
     }
 #endif
 }
@@ -90,8 +107,20 @@ void SystemNotification::sendMessage(const QString& text,
              << QStringList()                // actions
              << hintsMap                     // hints
              << timeout;                     // timeout
-        m_interface->callWithArgumentList(
+        QDBusMessage reply = m_interface->callWithArgumentList(
           QDBus::AutoDetect, QStringLiteral("Notify"), args);
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            auto* reg = FeatureRegistry::instance();
+            QString msg = tr("D-Bus notification failed: %1")
+                            .arg(reply.errorMessage());
+            reg->setStatus(FeatureRegistry::Notifications,
+                           FeatureRegistry::Disabled,
+                           msg);
+            AbstractLogger::warning() << msg;
+        } else {
+            auto* reg = FeatureRegistry::instance();
+            reg->clearStatus(FeatureRegistry::Notifications);
+        }
     }
 #endif
 }
