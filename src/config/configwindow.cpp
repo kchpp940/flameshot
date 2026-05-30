@@ -10,7 +10,7 @@
 #include "utils/colorutils.h"
 #include "utils/confighandler.h"
 #include "utils/globalvalues.h"
-#include "utils/resourcelocator.h"
+#include "utils/pathinfo.h"
 
 #include <QApplication>
 #include <QDialogButtonBox>
@@ -51,7 +51,7 @@ ConfigWindow::ConfigWindow(QWidget* parent)
     QColor background = this->palette().window().color();
     bool isDark = ColorUtils::colorIsDark(background);
     QString modifier =
-      isDark ? ResourceLocator::whiteIconDir() : ResourceLocator::blackIconDir();
+      isDark ? PathInfo::whiteIconPath() : PathInfo::blackIconPath();
 
     // general
     m_generalConfig = new GeneralConf();

@@ -291,7 +291,6 @@ else()
 endif ()
 
 target_compile_definitions(flameshot PRIVATE APP_PREFIX="${CMAKE_INSTALL_PREFIX}")
-target_compile_definitions(flameshot PRIVATE APP_DATA_ROOT="${CMAKE_INSTALL_PREFIX}/share/flameshot")
 target_compile_definitions(flameshot PRIVATE APP_VERSION="v${PROJECT_VERSION}")
 #target_compile_definitions(flameshot PRIVATE QAPPLICATION_CLASS=QApplication)
 target_compile_definitions(flameshot PRIVATE FLAMESHOT_APP_VERSION_URL="${GIT_API_URL}")
@@ -387,9 +386,6 @@ if (UNIX)
 
     # Install Translations
     install(FILES ${QM_FILES} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/flameshot/translations)
-
-    # Install Config Example
-    install(FILES ${CMAKE_SOURCE_DIR}/flameshot.example.ini DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/flameshot)
 endif ()
 
 # windeployqt
@@ -423,11 +419,7 @@ if (WIN32)
                 # copy translations manually QM_FILES
                 COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/windeployqt_stuff/translations
                 COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_BINARY_DIR}/src/translations
-                ${CMAKE_BINARY_DIR}/windeployqt_stuff/translations
-                # copy config example
-                COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/windeployqt_stuff/share/flameshot
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/flameshot.example.ini
-                ${CMAKE_BINARY_DIR}/windeployqt_stuff/share/flameshot/flameshot.example.ini)
+                ${CMAKE_BINARY_DIR}/windeployqt_stuff/translations)
 
         install(DIRECTORY ${CMAKE_BINARY_DIR}/windeployqt_stuff/ DESTINATION bin)
 
@@ -510,14 +502,6 @@ if (APPLE)
    else()
        message(WARNING "macdeployqt not found. App may not run on systems without Qt installed.")
    endif()
-
-   # Copy config example into bundle Resources
-   add_custom_command(TARGET flameshot POST_BUILD
-       COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:flameshot>/Contents/Resources/share/flameshot"
-       COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/flameshot.example.ini"
-               "$<TARGET_BUNDLE_DIR:flameshot>/Contents/Resources/share/flameshot/flameshot.example.ini"
-       COMMENT "Copying config example into app bundle"
-   )
 
 
 endif ()

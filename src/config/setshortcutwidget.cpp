@@ -3,7 +3,6 @@
 
 #include "setshortcutwidget.h"
 #include "utils/globalvalues.h"
-#include "utils/resourcelocator.h"
 
 #include <QIcon>
 #include <QKeyEvent>
@@ -31,7 +30,7 @@ SetShortcutDialog::SetShortcutDialog(QDialog* parent,
 
     auto* infoIcon = new QLabel();
     infoIcon->setAlignment(Qt::AlignCenter);
-    infoIcon->setPixmap(QPixmap(ResourceLocator::keyboardIconPath()));
+    infoIcon->setPixmap(QPixmap(":/img/app/keyboard.svg"));
     m_layout->addWidget(infoIcon);
 
     m_layout->addWidget(infoIcon);

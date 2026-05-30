@@ -3,7 +3,7 @@
 
 #include "sidepanelwidget.h"
 #include "utils/colorutils.h"
-#include "utils/resourcelocator.h"
+#include "utils/pathinfo.h"
 #include "widgets/panel/colorgrabwidget.h"
 #include "widgets/panel/utilitypanel.h"
 
@@ -73,7 +73,7 @@ SidePanelWidget::SidePanelWidget(QPixmap* p, QWidget* parent)
     QColor background = this->palette().window().color();
     bool isDark = ColorUtils::colorIsDark(background);
     QString modifier =
-      isDark ? ResourceLocator::whiteIconDir() : ResourceLocator::blackIconDir();
+      isDark ? PathInfo::whiteIconPath() : PathInfo::blackIconPath();
     QIcon grabIcon(modifier + "colorize.svg");
     m_colorGrabButton = new QPushButton(grabIcon, tr("Grab Color"));
 

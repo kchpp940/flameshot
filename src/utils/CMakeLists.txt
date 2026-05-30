@@ -7,7 +7,6 @@ target_sources(
           systemnotification.h
           valuehandler.h
           strfparse.h
-          resourcelocator.h
 )
 
 target_sources(
@@ -27,7 +26,6 @@ target_sources(
           colorutils.cpp
           history.cpp
           strfparse.cpp
-          resourcelocator.cpp
 )
 
 IF (UNIX AND NOT APPLE)

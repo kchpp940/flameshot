@@ -2,8 +2,6 @@
 // SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "utilitypanel.h"
-#include "utils/colorutils.h"
-#include "utils/resourcelocator.h"
 #include "widgets/capture/capturewidget.h"
 
 #include <QHBoxLayout>
@@ -157,7 +155,7 @@ void UtilityPanel::initInternalPanel()
 
     bool isDark = ColorUtils::colorIsDark(bgColor);
     QString coloredIconPath =
-      isDark ? ResourceLocator::whiteIconDir() : ResourceLocator::blackIconDir();
+      isDark ? PathInfo::whiteIconPath() : PathInfo::blackIconPath();
 
     m_buttonDelete = new QPushButton(this);
     m_buttonDelete->setIcon(QIcon(coloredIconPath + "delete.svg"));

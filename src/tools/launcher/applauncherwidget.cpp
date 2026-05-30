@@ -7,7 +7,6 @@
 #include "utils/confighandler.h"
 #include "utils/filenamehandler.h"
 #include "utils/globalvalues.h"
-#include "utils/resourcelocator.h"
 
 #include <QCheckBox>
 #include <QDir>
@@ -224,7 +223,7 @@ void AppLauncherWidget::initListWidget()
         QColor background = this->palette().window().color();
         bool isDark = ColorUtils::colorIsDark(background);
         QString modifier =
-          isDark ? ResourceLocator::whiteIconDir() : ResourceLocator::blackIconDir();
+          isDark ? PathInfo::whiteIconPath() : PathInfo::blackIconPath();
         m_tabWidget->addTab(
           itemsWidget, QIcon(modifier + iconName), QLatin1String(""));
 #else

@@ -19,7 +19,6 @@
 #include "utils/confighandler.h"
 #include "utils/filenamehandler.h"
 #include "utils/pathinfo.h"
-#include "utils/resourcelocator.h"
 #include "utils/valuehandler.h"
 
 #if !(defined(Q_OS_MACOS) || defined(Q_OS_WIN))
@@ -30,7 +29,6 @@
 
 #include <QApplication>
 #include <QDir>
-#include <QProcessEnvironment>
 #include <QLibraryInfo>
 #include <QSharedMemory>
 #include <QTimer>
@@ -114,7 +112,7 @@ void configureTranslation(QTranslator& translator, QTranslator& qtTranslator)
 {
     bool foundTranslation;
     // Configure translations
-    for (const QString& path : ResourceLocator::translationsPaths()) {
+    for (const QString& path : PathInfo::translationsPaths()) {
         if (ConfigHandler().uiLanguage() == QStringLiteral("auto")) {
             // Load language, which was detected from the system
             foundTranslation =
@@ -284,9 +282,6 @@ int main(int argc, char* argv[])
     CommandArgument screenArgument(
       QStringLiteral("screen"),
       QObject::tr("Capture a screenshot of the specified monitor."));
-    CommandArgument resourcesArgument(
-      QStringLiteral("resources"),
-      QObject::tr("Validate resource paths and report missing assets."));
 
     // Options
     CommandOption pathOption(
@@ -353,37 +348,6 @@ int main(int argc, char* argv[])
     CommandOption editOption(
       { "e", "edit" },
       QObject::tr("Interactively select and edit the screenshot region"));
-    CommandOption resourcesRootOption(
-      "root",
-      QObject::tr("Override data root directory for resource validation"),
-      QStringLiteral("path"));
-    CommandOption resourcesPrefixOption(
-      "prefix",
-      QObject::tr("Use install prefix for resource validation"),
-      QStringLiteral("path"));
-    CommandOption resourcesAppdirOption(
-      "appdir",
-      QObject::tr("Use AppDir for AppImage-style resource validation"),
-      QStringLiteral("path"));
-    CommandOption resourcesStrictOption(
-      "strict",
-      QObject::tr("Disable QRC fallback - require all files on filesystem"));
-    CommandOption resourcesCreateDevFixtureOption(
-      "create-dev-fixture",
-      QObject::tr("Create development-style fixture directory at given path"),
-      QStringLiteral("path"));
-    CommandOption resourcesCreateInstallFixtureOption(
-      "create-install-fixture",
-      QObject::tr("Create install-prefix-style fixture directory at given path"),
-      QStringLiteral("path"));
-    CommandOption resourcesCreateAppdirFixtureOption(
-      "create-appdir-fixture",
-      QObject::tr("Create AppDir-style fixture directory at given path"),
-      QStringLiteral("path"));
-    CommandOption resourcesEnvOption(
-      "env",
-      QObject::tr("Test specific environment type (Development|Installed|Portable|AppImage)"),
-      QStringLiteral("type"));
 
     // Add checkers
     auto colorChecker = [](const QString& colorCode) -> bool {
@@ -453,7 +417,6 @@ int main(int argc, char* argv[])
     parser.AddArgument(fullArgument);
     parser.AddArgument(launcherArgument);
     parser.AddArgument(configArgument);
-    parser.AddArgument(resourcesArgument);
     auto helpOption = parser.addHelpOption();
     auto versionOption = parser.addVersionOption();
     parser.AddOptions({ pathOption,
@@ -487,15 +450,6 @@ int main(int argc, char* argv[])
                         contrastColorOption,
                         checkOption },
                       configArgument);
-    parser.AddOptions({ resourcesRootOption,
-                        resourcesPrefixOption,
-                        resourcesAppdirOption,
-                        resourcesStrictOption,
-                        resourcesCreateDevFixtureOption,
-                        resourcesCreateInstallFixtureOption,
-                        resourcesCreateAppdirFixtureOption,
-                        resourcesEnvOption },
-                      resourcesArgument);
     // Parse
     if (!parser.parse(qApp->arguments())) {
         goto finish;
@@ -723,368 +677,6 @@ int main(int argc, char* argv[])
                 config.setContrastUiColor(parsedColor);
             }
         }
-    } else if (parser.isSet(resourcesArgument)) { // RESOURCES VALIDATION
-        reinitializeAsQApplication(argc, argv, translator, qtTranslator);
-        QTextStream out(stdout);
-
-        // Helper function to get source data root
-        auto getSourceDataRoot = [&]() -> QString {
-            QString binDir = QFileInfo(qApp->applicationDirPath()).absoluteFilePath();
-            QStringList possiblePaths = {
-                "../../../../../../../data",   // 6 levels
-                "../../../../../../data",      // 5 levels
-                "../../../../../data",         // 4 levels
-                "../../../../data",            // 3 levels
-                "../../../data",               // 2 levels
-                "../../data",                  // 1 level
-                "../data"
-            };
-            for (const QString& relPath : possiblePaths) {
-                QFileInfo fi(binDir + "/" + relPath);
-                if (fi.exists() && fi.isDir()) {
-                    return fi.absoluteFilePath();
-                }
-            }
-            // Also try relative to CWD
-            QFileInfo fiCwd("data");
-            if (fiCwd.exists() && fiCwd.isDir()) {
-                return fiCwd.absoluteFilePath();
-            }
-            QFileInfo fiCwd2("../data");
-            if (fiCwd2.exists() && fiCwd2.isDir()) {
-                return fiCwd2.absoluteFilePath();
-            }
-            // Try environment variable
-            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-            if (env.contains(QStringLiteral("FLAMESHOT_SOURCE_DATA"))) {
-                return env.value(QStringLiteral("FLAMESHOT_SOURCE_DATA"));
-            }
-            return QString();
-        };
-
-        // Helper function to copy resource files to target directory
-        auto copyResourceFiles = [&](const QString& targetRoot,
-                                     const QString& flameshotSubdir) -> bool {
-            QString sourceDataRoot = getSourceDataRoot();
-            if (sourceDataRoot.isEmpty()) {
-                out << "Warning: Could not find source data directory\n";
-                return false;
-            }
-            out << QString("Copying from: %1\n").arg(sourceDataRoot);
-            QDir srcDir(sourceDataRoot);
-            QDir targetDir(targetRoot);
-
-            // Create directory structure under flameshotSubdir
-            QStringList dirsToCreate = {
-                flameshotSubdir + "/translations",
-                flameshotSubdir + "/img/app",
-                flameshotSubdir + "/img/material/white",
-                flameshotSubdir + "/img/material/black",
-                flameshotSubdir + "/styles"
-            };
-            for (const QString& d : dirsToCreate) {
-                targetDir.mkpath(d);
-            }
-
-            // Copy icon files
-            QStringList icons = { "accept.svg", "close.svg", "copy.svg",
-                                  "exit.svg", "pencil.svg", "pin.svg",
-                                  "redo-variant.svg", "undo-variant.svg",
-                                  "content-save.svg", "line.svg",
-                                  "square.svg", "square-outline.svg",
-                                  "circle-outline.svg", "arrow-bottom-left.svg",
-                                  "marker.svg", "text.svg", "cursor-move.svg",
-                                  "open_with.svg", "cloud-upload.svg",
-                                  "invert.svg", "circlecount-outline.svg",
-                                  "pixelate.svg", "plus.svg", "minus.svg" };
-            for (const QString& icon : icons) {
-                QString whiteSrc = srcDir.absoluteFilePath("img/material/white/" + icon);
-                QString whiteDst = targetDir.absoluteFilePath(flameshotSubdir + "/img/material/white/" + icon);
-                if (QFile::exists(whiteSrc)) {
-                    QFile::copy(whiteSrc, whiteDst);
-                }
-                QString blackSrc = srcDir.absoluteFilePath("img/material/black/" + icon);
-                QString blackDst = targetDir.absoluteFilePath(flameshotSubdir + "/img/material/black/" + icon);
-                if (QFile::exists(blackSrc)) {
-                    QFile::copy(blackSrc, blackDst);
-                }
-            }
-
-            // Copy app icons
-            QStringList appIcons = { "flameshot.svg", "flameshot.png",
-                                     "flameshot.monochrome.svg",
-                                     "flameshot.monochrome.png",
-                                     "keyboard.svg" };
-            for (const QString& icon : appIcons) {
-                QString src = srcDir.absoluteFilePath("img/app/" + icon);
-                QString dst = targetDir.absoluteFilePath(flameshotSubdir + "/img/app/" + icon);
-                if (QFile::exists(src)) {
-                    QFile::copy(src, dst);
-                }
-            }
-
-            // Copy example ini from source root
-            QString srcRoot = QDir(sourceDataRoot).absoluteFilePath("..");
-            QString iniSrc = QDir(srcRoot).absoluteFilePath("flameshot.example.ini");
-            QString iniDst = targetDir.absoluteFilePath(flameshotSubdir + "/flameshot.example.ini");
-            if (QFile::exists(iniSrc)) {
-                QFile::copy(iniSrc, iniDst);
-            }
-
-            // Create a dummy translation file
-            QFile dummyTr(targetDir.absoluteFilePath(flameshotSubdir + "/translations/flameshot_en_US.qm"));
-            if (dummyTr.open(QIODevice::WriteOnly)) {
-                dummyTr.write("\x3c\xb8\x64\xa1\x00\x00\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00", 16);
-                dummyTr.close();
-            }
-
-            return true;
-        };
-
-        // Handle --create-dev-fixture
-        if (parser.isSet(resourcesCreateDevFixtureOption)) {
-            QString fixturePath = parser.value(resourcesCreateDevFixtureOption);
-            out << "=== Creating Development Fixture ===\n\n";
-            out << QString("Target: %1\n\n").arg(fixturePath);
-
-            QDir dir(fixturePath);
-            if (!dir.exists()) {
-                dir.mkpath(".");
-            }
-
-            // Dev layout: <root>/flameshot/
-            if (copyResourceFiles(fixturePath, "flameshot")) {
-                out << "\nDev fixture created successfully!\n";
-                out << QString("Run with: flameshot resources --root %1/flameshot --strict --env Development\n")
-                           .arg(fixturePath);
-            }
-            delete qApp;
-            return 0;
-        }
-
-        // Handle --create-install-fixture
-        if (parser.isSet(resourcesCreateInstallFixtureOption)) {
-            QString prefixPath = parser.value(resourcesCreateInstallFixtureOption);
-            out << "=== Creating Install Prefix Fixture ===\n\n";
-            out << QString("Prefix: %1\n\n").arg(prefixPath);
-
-            QDir dir(prefixPath);
-            if (!dir.exists()) {
-                dir.mkpath(".");
-            }
-
-            // Install layout: <prefix>/share/flameshot/
-            if (copyResourceFiles(prefixPath, "share/flameshot")) {
-                // Also create desktop integration files in their standard locations
-                dir.mkpath("share/applications");
-                dir.mkpath("share/dbus-1/services");
-                dir.mkpath("share/metainfo");
-                dir.mkpath("share/icons/hicolor/scalable/apps");
-
-                // Create dummy desktop file
-                QFile desktopFile(dir.absoluteFilePath("share/applications/org.flameshot.Flameshot.desktop"));
-                if (desktopFile.open(QIODevice::WriteOnly)) {
-                    desktopFile.write("[Desktop Entry]\nType=Application\nName=Flameshot\nExec=flameshot\nIcon=flameshot\n");
-                    desktopFile.close();
-                }
-
-                // Create dummy DBus service file
-                QFile dbusFile(dir.absoluteFilePath("share/dbus-1/services/org.flameshot.Flameshot.service"));
-                if (dbusFile.open(QIODevice::WriteOnly)) {
-                    dbusFile.write("[D-BUS Service]\nName=org.flameshot.Flameshot\nExec=flameshot\n");
-                    dbusFile.close();
-                }
-
-                // Create dummy metainfo file
-                QFile metainfoFile(dir.absoluteFilePath("share/metainfo/org.flameshot.Flameshot.metainfo.xml"));
-                if (metainfoFile.open(QIODevice::WriteOnly)) {
-                    metainfoFile.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<component type=\"desktop-application\">\n  <id>org.flameshot.Flameshot</id>\n</component>\n");
-                    metainfoFile.close();
-                }
-
-                out << "\nInstall prefix fixture created successfully!\n";
-                out << QString("Run with: flameshot resources --prefix %1 --strict --env Installed\n")
-                           .arg(prefixPath);
-            }
-            delete qApp;
-            return 0;
-        }
-
-        // Handle --create-appdir-fixture
-        if (parser.isSet(resourcesCreateAppdirFixtureOption)) {
-            QString appdirPath = parser.value(resourcesCreateAppdirFixtureOption);
-            out << "=== Creating AppDir Fixture ===\n\n";
-            out << QString("AppDir: %1\n\n").arg(appdirPath);
-
-            QDir dir(appdirPath);
-            if (!dir.exists()) {
-                dir.mkpath(".");
-            }
-
-            // AppImage layout: <AppDir>/usr/share/flameshot/
-            if (copyResourceFiles(appdirPath, "usr/share/flameshot")) {
-                // Also create desktop integration files in their AppDir locations
-                dir.mkpath("usr/share/applications");
-                dir.mkpath("usr/share/dbus-1/services");
-                dir.mkpath("usr/share/metainfo");
-                dir.mkpath("usr/share/icons/hicolor/scalable/apps");
-
-                // Create dummy desktop file
-                QFile desktopFile(dir.absoluteFilePath("usr/share/applications/org.flameshot.Flameshot.desktop"));
-                if (desktopFile.open(QIODevice::WriteOnly)) {
-                    desktopFile.write("[Desktop Entry]\nType=Application\nName=Flameshot\nExec=flameshot\nIcon=flameshot\n");
-                    desktopFile.close();
-                }
-
-                // Create dummy DBus service file
-                QFile dbusFile(dir.absoluteFilePath("usr/share/dbus-1/services/org.flameshot.Flameshot.service"));
-                if (dbusFile.open(QIODevice::WriteOnly)) {
-                    dbusFile.write("[D-BUS Service]\nName=org.flameshot.Flameshot\nExec=flameshot\n");
-                    dbusFile.close();
-                }
-
-                // Create dummy metainfo file
-                QFile metainfoFile(dir.absoluteFilePath("usr/share/metainfo/org.flameshot.Flameshot.metainfo.xml"));
-                if (metainfoFile.open(QIODevice::WriteOnly)) {
-                    metainfoFile.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<component type=\"desktop-application\">\n  <id>org.flameshot.Flameshot</id>\n</component>\n");
-                    metainfoFile.close();
-                }
-
-                // Create AppRun stub
-                QFile appRunFile(dir.absoluteFilePath("AppRun"));
-                if (appRunFile.open(QIODevice::WriteOnly)) {
-                    appRunFile.write("#!/bin/sh\nexec \"$APPDIR/usr/bin/flameshot\" \"$@\"\n");
-                    appRunFile.close();
-                    appRunFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                             QFileDevice::ExeOwner | QFileDevice::ReadUser |
-                                             QFileDevice::ExeUser | QFileDevice::ReadGroup |
-                                             QFileDevice::ExeGroup | QFileDevice::ReadOther |
-                                             QFileDevice::ExeOther);
-                }
-
-                out << "\nAppDir fixture created successfully!\n";
-                out << QString("Run with: flameshot resources --appdir %1 --strict --env AppImage\n")
-                           .arg(appdirPath);
-            }
-            delete qApp;
-            return 0;
-        }
-
-        out << "=== Flameshot Resource Validation ===\n\n";
-
-        // Parse options
-        bool strictMode = parser.isSet(resourcesStrictOption);
-        QString overrideRoot = parser.value(resourcesRootOption);
-        QString prefixPath = parser.value(resourcesPrefixOption);
-        QString appdirPath = parser.value(resourcesAppdirOption);
-        QString envType = parser.value(resourcesEnvOption);
-
-        if (strictMode) {
-            ResourceLocator::setStrictMode(true);
-            out << "Strict mode enabled (QRC fallback disabled)\n\n";
-        }
-
-        // Apply overrides
-        if (!overrideRoot.isEmpty()) {
-            ResourceLocator::overrideDataRoot(QDir(overrideRoot).absolutePath());
-            out << QString("Using override root: %1\n\n").arg(overrideRoot);
-        } else if (!prefixPath.isEmpty()) {
-            QString dataRoot = QDir(prefixPath).absoluteFilePath("share/flameshot");
-            ResourceLocator::overrideDataRoot(dataRoot);
-            out << QString("Using prefix: %1\n").arg(prefixPath);
-            out << QString("Data root: %1\n\n").arg(dataRoot);
-        } else if (!appdirPath.isEmpty()) {
-            QString dataRoot = QDir(appdirPath).absoluteFilePath("usr/share/flameshot");
-            ResourceLocator::overrideDataRoot(dataRoot);
-            out << QString("Using AppDir: %1\n").arg(appdirPath);
-            out << QString("Data root: %1\n\n").arg(dataRoot);
-        }
-
-        QList<ResourceLocator::EnvironmentType> testEnvs;
-        if (!envType.isEmpty()) {
-            if (envType.compare("Development", Qt::CaseInsensitive) == 0) {
-                testEnvs << ResourceLocator::EnvironmentType::Development;
-            } else if (envType.compare("Installed", Qt::CaseInsensitive) == 0) {
-                testEnvs << ResourceLocator::EnvironmentType::Installed;
-            } else if (envType.compare("Portable", Qt::CaseInsensitive) == 0) {
-                testEnvs << ResourceLocator::EnvironmentType::Portable;
-            } else if (envType.compare("AppImage", Qt::CaseInsensitive) == 0) {
-                testEnvs << ResourceLocator::EnvironmentType::AppImage;
-            } else {
-                out << QString("Unknown environment type: %1\n").arg(envType);
-                out << "Valid types: Development, Installed, Portable, AppImage\n";
-                delete qApp;
-                return 1;
-            }
-        } else if (!prefixPath.isEmpty()) {
-            testEnvs << ResourceLocator::EnvironmentType::Installed;
-        } else if (!appdirPath.isEmpty()) {
-            testEnvs << ResourceLocator::EnvironmentType::AppImage;
-        } else if (!overrideRoot.isEmpty()) {
-            // Check if the root path looks like a dev layout (contains flameshot/ directly)
-            QDir rootDir(overrideRoot);
-            if (rootDir.dirName() == QStringLiteral("flameshot")) {
-                testEnvs << ResourceLocator::EnvironmentType::Development;
-            } else {
-                testEnvs << ResourceLocator::EnvironmentType::Installed;
-            }
-        } else {
-            testEnvs << ResourceLocator::EnvironmentType::Development
-                     << ResourceLocator::EnvironmentType::Installed
-                     << ResourceLocator::EnvironmentType::AppImage
-                     << ResourceLocator::EnvironmentType::Portable;
-        }
-
-        bool overallOk = true;
-        for (ResourceLocator::EnvironmentType env : testEnvs) {
-            ResourceLocator::ResourceValidation validation =
-              ResourceLocator::validateResourcesForEnvironment(env);
-
-            out << QString("--- Environment: %1 ---\n")
-                       .arg(ResourceLocator::environmentName(env));
-            out << QString("Status: %1\n")
-                       .arg(validation.ok ? "OK" : "FAILED");
-            out << "Data roots searched:\n";
-            for (const QString& root : validation.dataRoots) {
-                out << QString("  - %1\n").arg(root);
-            }
-            out << "\nResources:\n";
-
-            QMapIterator<QString, QVariant> it(validation.resources);
-            while (it.hasNext()) {
-                it.next();
-                QString value;
-                if (it.value().typeId() == QMetaType::QString) {
-                    value = it.value().toString();
-                } else if (it.value().typeId() == QMetaType::QStringList) {
-                    value = it.value().toStringList().join(", ");
-                }
-                if (value.isEmpty()) {
-                    value = "[NOT FOUND]";
-                }
-                out << QString("  %1: %2\n")
-                           .arg(it.key(), -20)
-                           .arg(value);
-            }
-
-            if (!validation.errors.isEmpty()) {
-                out << "\nErrors:\n";
-                for (const QString& err : validation.errors) {
-                    out << QString("  ! %1\n").arg(err);
-                }
-                overallOk = false;
-            }
-            out << "\n";
-        }
-
-        if (overallOk) {
-            out << "PASS: All required resources found\n";
-        } else {
-            out << "FAIL: Some resources are missing\n";
-        }
-
-        delete qApp;
-        return overallOk ? 0 : 1;
     }
 finish:
     delete qApp;
